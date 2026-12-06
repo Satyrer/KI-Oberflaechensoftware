@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<ScrollPane xmlns:fx="http://javafx.com/fxml" fx:controller="kioberflaeche.controller.ImageCatalogController"
+            fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER">
+    <VBox spacing="14" styleClass="story-pane,story-workspace">
+        <Label text="Bildkatalog vorbereiten" styleClass="remote-admin-title"/>
+        <VBox fx:id="form" spacing="10">
+            <Label text="Bildauswahl" styleClass="remote-section-title"/>
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <Button text="Geometriedatei wählen …" onAction="#chooseGeometry"/>
+                <Label fx:id="geometrySummary" text="Keine Bildauswahl geladen." wrapText="true"/>
+            </HBox>
+            <Label text="Die Geometriedatei enthält die Bildquellen, Zielpersonen und gegebenenfalls markierte Detailausschnitte." wrapText="true" styleClass="remote-admin-help"/>
+            <Label text="Auftragskennung" styleClass="remote-section-title"/>
+            <TextField fx:id="seriesId" maxWidth="440"/>
+            <Label text="Bildmodell für diesen Auftrag" styleClass="remote-section-title"/>
+            <ComboBox fx:id="imageModel" maxWidth="440"/>
+            <VBox fx:id="joyOptions" spacing="8" visible="false" managed="false">
+                <Label fx:id="joyNotice" wrapText="true"/>
+                <CheckBox fx:id="adultReview" text="Alle abgebildeten Zielpersonen dieses Auftrags sind volljährig (ab 18). Ich gebe die sichtbare äußere Anatomie in den markierten Einzelausschnitten zur Auswertung frei." wrapText="true"/>
+                <Label text="Ohne Freigabe erfasst JoyCaption allgemeine Merkmale. Bikini und Slip zählen als Kleidung. Was sie verdecken, wird als bedeckt erfasst." wrapText="true" styleClass="remote-admin-help"/>
+            </VBox>
+            <Label text="Beim Vorbereiten werden die verwendeten Bilder und Zuschnitte für diesen Auftrag in der VMware-Freigabe gespeichert." wrapText="true" styleClass="remote-admin-help"/>
+            <Button fx:id="prepareButton" text="Auftrag für VM vorbereiten" onAction="#prepare"/>
+        </VBox>
+        <Label fx:id="prepareStatus" wrapText="true"/>
+        <TextField fx:id="resultPath" editable="false" promptText="Hier erscheint der geprüfte Laufordner."/>
+        <fx:include source="figure_api.fxml"/>
+    </VBox>
+</ScrollPane>

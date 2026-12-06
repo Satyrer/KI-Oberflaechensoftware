@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns:fx="http://javafx.com/fxml" fx:controller="kioberflaeche.controller.ModuleRegistryController" spacing="10">
+    <padding><Insets top="14" right="14" bottom="14" left="14"/></padding>
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <TextField fx:id="moduleFilter" promptText="Modulname oder Kennung suchen" HBox.hgrow="ALWAYS"/>
+        <Button fx:id="reloadButton" text="Register aktualisieren" onAction="#reload"/>
+        <Button fx:id="queueButton" text="Auftragsübersicht öffnen"/>
+    </HBox>
+    <Label fx:id="registerStatus" wrapText="true"/>
+    <SplitPane dividerPositions="0.30" VBox.vgrow="ALWAYS">
+        <ListView fx:id="moduleList" accessibleText="Registrierte Module"/>
+        <VBox spacing="8">
+            <Label fx:id="moduleTitle" styleClass="agent-section"/>
+            <Label fx:id="runtimeStatus" wrapText="true"/>
+            <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+                <Tab text="Modul"><TextArea fx:id="moduleDetails" editable="false" wrapText="true"/></Tab>
+                <Tab text="Dokumentation"><TextArea fx:id="documentation" editable="false" wrapText="true"/></Tab>
+            </TabPane>
+        </VBox>
+    </SplitPane>
+</VBox>

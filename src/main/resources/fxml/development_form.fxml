@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<TitledPane xmlns:fx="http://javafx.com/fxml" fx:id="developmentForm" fx:controller="kioberflaeche.controller.DevelopmentFormController"
+            text="Entwicklungsmodus und Anforderungen" expanded="false" animated="false">
+    <VBox spacing="8">
+        <ComboBox fx:id="mode" maxWidth="Infinity" accessibleText="Entwicklungsmodus"/>
+        <FlowPane hgap="8" vgap="4">
+            <Button fx:id="proposeButton" text="Entwurf aus Aufgabenbeschreibung"/>
+            <Button fx:id="useProposalButton" text="Entwurf ins Formular übernehmen" disable="true"/>
+        </FlowPane>
+        <TextArea fx:id="proposalText" editable="false" wrapText="true" prefRowCount="4" visible="false" managed="false"/>
+        <VBox fx:id="contractFields" spacing="6">
+            <Label text="Verbindliche Anforderungen · ein Eintrag je Zeile"/>
+            <TextArea fx:id="requirements" prefRowCount="3" wrapText="true"/>
+            <Label text="Technische Entscheidungen"/>
+            <TextArea fx:id="decisions" prefRowCount="2" wrapText="true"/>
+            <Label text="Offene fachliche Fragen"/>
+            <TextArea fx:id="questions" prefRowCount="2" wrapText="true"/>
+            <VBox fx:id="externalFields" spacing="5">
+                <Label text="Kennung für das neue Python-Projekt"/>
+                <TextField fx:id="projectName" promptText="z. B. temperatur-rechner"/>
+                <VBox fx:id="profileFields" spacing="4">
+                    <Label text="Anwendungsprofil"/>
+                    <ComboBox fx:id="applicationProfile" maxWidth="Infinity"/>
+                </VBox>
+                <Label text="Abnahmefälle für die JSON-Ein- und Ausgabe; requirement ist die Nummer der Anforderung." wrapText="true"/>
+                <TextArea fx:id="examples" prefRowCount="3" wrapText="true" promptText='[{"requirement":1,"input":12,"expected":24}]'/>
+            </VBox>
+            <TitledPane text="Verbesserung eines früheren Auftrags" expanded="false" animated="false">
+                <VBox spacing="5">
+                    <Button fx:id="findingsButton" text="Verbesserungsvorschläge laden"/>
+                    <ComboBox fx:id="findings" maxWidth="Infinity" promptText="Befund auswählen"/>
+                    <TextField fx:id="priorId" promptText="Früherer Auftrag (optional)"/>
+                </VBox>
+            </TitledPane>
+            <Button fx:id="previewButton" text="Anforderungen prüfen"/>
+            <Label fx:id="previewResult" wrapText="true"/>
+        </VBox>
+    </VBox>
+</TitledPane>

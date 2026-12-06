@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<TitledPane xmlns:fx="http://javafx.com/fxml" fx:controller="kioberflaeche.controller.FigureApiController" text="Bilddienst · Sammlung und freigegebene Befunde" expanded="false" animated="false">
+    <VBox spacing="7">
+        <TextField fx:id="endpoint" promptText="Dienstadresse, z. B. http://127.0.0.1:8094 über lokalen Tunnel"/>
+        <PasswordField fx:id="collectionToken" promptText="Sammlungstoken für diese Sitzung"/>
+        <FlowPane hgap="6" vgap="4">
+            <Button fx:id="connectButton" text="Zugang verwenden" onAction="#connect"/>
+            <Button fx:id="disconnectButton" text="Trennen" onAction="#disconnect"/>
+            <Button fx:id="uploadButton" text="Bild auswählen und hochladen …" onAction="#chooseUpload"/>
+            <Button fx:id="retryButton" text="Upload erneut anfragen" onAction="#upload"/>
+        </FlowPane>
+        <HBox spacing="6"><TextField fx:id="jobId" promptText="Bildauftrags-ID" HBox.hgrow="ALWAYS"/><Button fx:id="statusButton" text="Status laden" onAction="#status"/></HBox>
+        <HBox spacing="6"><TextField fx:id="query" promptText="Freigegebene Bildbefunde durchsuchen" HBox.hgrow="ALWAYS"/><Button fx:id="searchButton" text="Suchen" onAction="#search"/></HBox>
+        <ComboBox fx:id="hits" maxWidth="Infinity" promptText="Befund auswählen, um seine Auftrags-ID zu laden"/>
+        <TextArea fx:id="details" editable="false" wrapText="true" prefRowCount="4"/>
+    </VBox>
+</TitledPane>
