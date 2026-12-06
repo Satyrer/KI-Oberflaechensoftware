@@ -52,6 +52,8 @@ public class AgentUiRegression {
                 ((AgentPaneController)loader.getController()).configure(fixture.base());
                 check(((Spinner<?>)field(loader,"modelSeconds")).getValue().equals(1800),"1800 second default");
                 check(((Spinner<?>)field(loader,"actionBudget")).getValue().equals(15),"fifteen action default");
+                var actionValues = (SpinnerValueFactory.IntegerSpinnerValueFactory)((Spinner<?>)field(loader,"actionBudget")).getValueFactory();
+                check(actionValues.getMin()==1 && actionValues.getMax()==100,"per-job actions selectable from one to one hundred");
                 check(((Spinner<?>)field(loader,"roundBudget")).getValue().equals(2),"two repair round default");
                 check(((Button)field(loader,"startButton")).isDisabled(),"start disabled without authentication");
                 check(((Button)field(loader,"applyButton")).isDisabled(),"apply disabled without review");
@@ -86,6 +88,8 @@ public class AgentUiRegression {
                     && new java.math.BigDecimal(3600).equals(submitted.get("modelSeconds")),"UI submits deliberately extended shared time budget with established action/repair defaults");
             fx(()->{
                 check(((Label)field(loader,"budgetLabel")).getText().contains("125,0"),"running result beyond 90 seconds accepted");
+                String times=((Label)field(loader,"jobTimesLabel")).getText();
+                check(times.contains("Beginn:") && times.contains("2026") && times.contains("Abschluss: noch offen"),"execution times visible while running");
                 check(((TextArea)field(loader,"stageOverview")).getText().contains("Ältere Aufträge"),"legacy job diagnostics visibly unavailable");
                 check(!((Button)field(loader,"cancelButton")).isDisabled(),"long running job can be cancelled");
                 check(((Button)field(loader,"newButton")).isDisabled(),"no replacement during active job");

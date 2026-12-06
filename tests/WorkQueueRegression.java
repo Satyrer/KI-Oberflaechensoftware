@@ -20,6 +20,8 @@ public class WorkQueueRegression extends AgentUiRegression {
         row.put("project", null); row.put("series", "Testserie"); row.put("queueScope", "serie");
         row.put("queuePosition", status.equals("queued") ? 1 : null);
         row.put("createdAt", Instant.now().minusSeconds(65).toString()); row.put("updatedAt", Instant.now().toString());
+        row.put("startedAt", status.equals("queued") ? null : Instant.now().minusSeconds(60).toString());
+        row.put("finishedAt", Set.of("completed","failed","cancelled","exhausted","awaiting_review").contains(status) ? Instant.now().minusSeconds(3).toString() : null);
         row.put("progress", Map.of("completed", done, "total", 11, "unit", "attempted_groups"));
         row.put("failedSteps", 0);
         return row;
@@ -43,8 +45,13 @@ public class WorkQueueRegression extends AgentUiRegression {
         var waiting=registry.waiting("Audio","Datei 1","Stapel");
         var running=registry.start("Chat","Antwort","Ausstehend");
         check(registry.snapshot().size()==2,"waiting and running coexist");
+        check(registry.snapshot().stream().filter(e->e.state()==ActivityRegistry.State.WAITING).allMatch(e->e.started()==null && e.finished()==null),"waiting does not invent execution start");
+        Instant firstStart=registry.snapshot().stream().filter(e->e.state()==ActivityRegistry.State.RUNNING).findFirst().orElseThrow().started();
+        running.running("Heartbeat");
+        check(registry.snapshot().stream().filter(e->e.state()==ActivityRegistry.State.RUNNING).findFirst().orElseThrow().started().equals(firstStart),"heartbeat keeps first start");
         registry.clearFinished(); check(registry.snapshot().size()==2,"clear does not remove unfinished work");
         running.done("Antwort empfangen"); waiting.failed("Fehler");
+        check(registry.snapshot().stream().allMatch(e->e.finished()!=null),"success and failure both retain finish times");
         registry.clearFinished(); check(registry.snapshot().isEmpty(),"only terminal records clear");
         try(var threads=Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<?>> tasks=new ArrayList<>();
@@ -54,6 +61,25 @@ public class WorkQueueRegression extends AgentUiRegression {
         check(registry.snapshot().size()==100,"concurrent transitions are retained");
         String valid=document(Instant.now());
         check(MonitorSnapshot.parse(valid).rows().size()==3,"common contract parsed");
+        check(MonitorSnapshot.parse(valid).rows().stream().filter(r->r.status().equals("queued")).allMatch(r->r.started()==null && r.finished()==null),"waiting has no execution timestamps");
+        check(MonitorSnapshot.parse(valid).rows().stream().filter(r->r.status().equals("running")).allMatch(r->r.started()!=null && r.finished()==null),"running source times retained");
+        var oldRow=row("legacy",null,"completed",11);oldRow.remove("startedAt");oldRow.remove("finishedAt");
+        String oldDoc=AgentJson.encode(Map.of("schemaVersion","schreibai.work-monitor.v1","generatedAt",Instant.now().toString(),
+                "source",Map.of("id","old","readOnly",true),"records",List.of(oldRow)));
+        check(MonitorSnapshot.parse(oldDoc).rows().getFirst().started()==null && MonitorSnapshot.parse(oldDoc).rows().getFirst().finished()==null,"legacy update time is not used as finish");
+        var agentRow=row("agent-live",null,"recovery_required",0);
+        agentRow.put("title","OMP3 / Zwischentest · cea2f5ec");
+        agentRow.put("phase","Wiederanlauf prüfen: Agenten-Lease abgelaufen");
+        agentRow.put("area","agent"); agentRow.put("progress",null);
+        agentRow.put("model","mistral-nemo"); agentRow.put("errorCode","lease_expired");
+        agentRow.put("callsSettled",1); agentRow.put("callsTotal",2);
+        String agentJson=AgentJson.encode(Map.of("schemaVersion","schreibai.work-monitor.v1",
+                "generatedAt",Instant.now().toString(),"source",Map.of("id","agent-fixture","readOnly",true),
+                "records",List.of(agentRow)));
+        var parsedAgent=MonitorSnapshot.parse(agentJson).rows().getFirst();
+        check(parsedAgent.model().equals("mistral-nemo") && parsedAgent.callsTotal()==2
+                && parsedAgent.callsSettled()==1 && parsedAgent.completed()==null,"agent calls are separate from progress");
+        rejected(agentJson.replace("\"callsSettled\":1","\"callsSettled\":3"));
         check(MonitorSnapshot.parse(document(Instant.now().minusSeconds(121))).stale(Instant.now()),"stale producer detected");
         rejected(valid.replace("schreibai.work-monitor.v1","unknown"));
         rejected(valid.replace("\"completed\":4","\"completed\":99"));
@@ -102,7 +128,8 @@ public class WorkQueueRegression extends AgentUiRegression {
             waitFor(()->((Label)field(loader,"serverSummary")).getText().equals("1 laufend · 1 wartend"));
             Files.writeString(source,document(Instant.now().minusSeconds(300))
                     .replace("\"status\":\"running\"", "\"status\":\"completed\"")
-                    .replace("\"status\":\"queued\"", "\"status\":\"awaiting_review\""));
+                    .replace("\"status\":\"queued\"", "\"status\":\"awaiting_review\"")
+                    .replace("\"finishedAt\":null", "\"finishedAt\":\""+Instant.now().minusSeconds(3)+"\""));
             fx(()->invoke(loader.getController(),"refreshServer"));
             waitFor(()->((Label)field(loader,"serverSummary")).getText().contains("zu pruefen"));
             fx(()->{
@@ -113,6 +140,8 @@ public class WorkQueueRegression extends AgentUiRegression {
                 check(((TextArea)field(loader,"selectionDetails")).getText().isEmpty(),"removed selection does not leave obsolete details");
                 ((CheckBox)field(loader,"showServerFinished")).setSelected(true);
                 check(((TableView<?>)field(loader,"serverTable")).getItems().size()==3,"server results remain available in history");
+                check(((TableView<WorkQueueController.DisplayRow>)field(loader,"serverTable")).getItems().stream()
+                        .allMatch(r->r.finished().matches("\\d{2}\\.\\d{2}\\.\\d{4} .*")),"every completed row displays its source completion date");
                 check(((TableView<WorkQueueController.DisplayRow>)field(loader,"serverTable")).getItems().stream()
                         .allMatch(r->r.position().isEmpty()),"settled history does not claim a queue position");
                 shot(root.get(),1100,720,audit.resolve("queue-server-history.png"));
@@ -149,6 +178,19 @@ public class WorkQueueRegression extends AgentUiRegression {
             fx(()->invoke(loader.getController(),"refreshServer"));
             waitFor(()->((Label)field(loader,"serverSummary")).getText().contains("nicht aktuell"));
             fx(()->check(((TableView<?>)field(loader,"serverTable")).getItems().size()==3,"missing source is not an empty queue"));
+            Files.writeString(source,agentJson);
+            fx(()->invoke(loader.getController(),"refreshServer"));
+            waitFor(()->((TableView<?>)field(loader,"serverTable")).getItems().size()==1);
+            fx(()->{
+                ((TabPane)field(loader,"sources")).getSelectionModel().select(1);
+                ((TableView<?>)field(loader,"serverTable")).getSelectionModel().selectFirst();
+                String details=((TextArea)field(loader,"selectionDetails")).getText();
+                check(details.contains("mistral-nemo") && details.contains("1 abgerechnet / 2 gestartet")
+                    && details.contains("lease_expired") && details.contains("Letzte Auftragsmeldung"),"agent diagnostics displayed");
+                check(((Label)field(loader,"serverSummary")).getText().contains("Wiederanlauf offen"),"expired agent stays visible");
+                shot(root.get(),1100,720,audit.resolve("queue-agent.png"));
+                shot(root.get(),640,500,audit.resolve("queue-agent-small.png"));
+            });
         } finally { Platform.exit(); }
         System.out.println("PASS: "+checks+" queue checks; synthetic files only.");
     }

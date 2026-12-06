@@ -105,10 +105,29 @@ public class ModelSelectionRegression {
         check(messages.size()==7 && SimpleJson.asObject(messages.getLast()).get("content").equals(input),"current prompt appears once after three pairs with controls preserved");
         response.set(json(Map.of("output","n8n Antwort","modelRouting",route)));
         var n8n=new N8nChatWebhookClient(base+"/webhook/ki/chat","",20);
+        var visionEvidence = Map.of("image_observation", Map.of("modelRouting", Map.of("selected", "vision-test")));
+        var assessment = Map.of("module","biologie","revision","0.3.1","evidence",visionEvidence);
+        Map<String,Object> factsReply = Map.of("ai",Map.of("skipped",true,"reason","verified_knowledge_answer"),"knowledgeAssessment",assessment);
+        check(ModelRouting.summary(factsReply).equals("Fachauskunft aus dem Biologiemodul 0.3.1 · Bildbeobachtung durch vision-test"),
+                "knowledge answer names reader and real vision route");
         check(n8n.askWithModel("session",history,input,"deepseek-r1-8b","coding").get().text().equals("n8n Antwort"),"n8n answer");
         sent=parse(request.get());
         check(SimpleJson.asArray(sent.get("history")).size()==6 && SimpleJson.asArray(sent.get("messages")).size()==7,"n8n coherent history/messages");
         check(sent.get("chatInput").equals(input) && sent.get("modelSelection").equals("deepseek-r1-8b"),"n8n exact model and prompt");
+        check(!sent.containsKey("images") && !sent.containsKey("referenceText"), "plain chat wire format unchanged");
+        Path syntheticImage = run.resolve("synthetische-referenz.png");
+        BufferedImage raster = new BufferedImage(2400, 1200, BufferedImage.TYPE_INT_RGB);
+        var graphics = raster.createGraphics();
+        graphics.setColor(java.awt.Color.GREEN); graphics.fillRect(0, 0, 1200, 1200); graphics.dispose();
+        ImageIO.write(raster, "png", syntheticImage.toFile());
+        String annotated = "Die Bildunterschrift behauptet eine Geburt. Quelle: „Testbericht“.";
+        String question = "Hat dieses 8-jährige Mädchen bereits ein Kind?";
+        Path corrupt = run.resolve("defekt.png");
+        Files.writeString(corrupt, "Eine Dateiendung ist kein Bild.");
+        String beforeLocalError = request.get();
+        rejects(()->n8n.askWithReferences("session", List.of(), question, "auto", "auto", corrupt, "").get(), "unreadable image");
+        rejects(()->n8n.askWithReferences("session", List.of(), question, "auto", "auto", null, "a".repeat(12001)).get(), "reference limit");
+        check(beforeLocalError.equals(request.get()), "invalid input prevents transmission");
         response.set("{\"output\":\"unconfirmed\"}");
         rejects(()->n8n.askWithModel("session",List.of(),"x","deepseek-r1-8b","chat").get(),"unconfirmed n8n explicit model");
         rejects(()->direct.askWithModel("session",List.of(),"x","deepseek-r1-8b","chat").get(),"unconfirmed direct explicit model");
@@ -178,6 +197,29 @@ public class ModelSelectionRegression {
         check(parse(request.get()).get("modelSelection").equals("deepseek-r1-8b") && parse(request.get()).get("task").equals("coding"),"actual chat button sends chosen model/task");
         var savedChat=new ChatStore(run.resolve("chats")).loadAll().getFirst();
         check(savedChat.messages().stream().anyMatch(m->m.sender()==ChatMessage.Sender.SYSTEM && m.text().contains("deepseek-r1-8b")),"actual model decision persists in isolated chat");
+        fx(()->{
+            var fields = full.get().getNamespace();
+            ((TitledPane)fields.get("chatReferences")).setExpanded(true);
+            ((TextField)fields.get("chatImagePath")).setText(syntheticImage.toString());
+            ((TextArea)fields.get("chatReferenceText")).setText(annotated);
+            ((TextArea)fields.get("inputArea")).setText(question);
+            ((Button)fields.get("sendButton")).fire();
+        });
+        waitFor(()->!((Button)full.get().getNamespace().get("sendButton")).isDisabled());
+        var withImage = parse(request.get());
+        check(question.equals(withImage.get("chatInput")) && annotated.equals(withImage.get("referenceText")), "question and unverified text have separate fields");
+        check("deepseek-r1-8b".equals(withImage.get("modelSelection")), "chosen model remains explicit for attachments");
+        var images = SimpleJson.asArray(withImage.get("images"));
+        check(images.size()==1 && !request.get().contains(syntheticImage.getFileName().toString()), "one image as bytes; filename stays local");
+        var imgBytes = Base64.getDecoder().decode((String)images.getFirst());
+        var decoded = ImageIO.read(new ByteArrayInputStream(imgBytes));
+        check(imgBytes.length <= 3*1024*1024 && decoded.getWidth()==1536 && decoded.getHeight()==768, "actual gateway-size image preserves aspect ratio");
+        check((decoded.getRGB(200,200) & 0xffffff)==0x00ff00 && (decoded.getRGB(1400,200)&0xffffff)==0, "transmitted colors match synthetic image");
+        fx(()->{
+            check(((TextField)full.get().getNamespace().get("chatImagePath")).getText().isEmpty() &&
+                    ((TextArea)full.get().getNamespace().get("chatReferenceText")).getText().isEmpty(), "references clear after success");
+            ((TitledPane)full.get().getNamespace().get("chatReferences")).setExpanded(false);
+        });
         fx(()->{
             TabPane tabs=(TabPane)root.get().lookup(".main-tabs"); tabs.getSelectionModel().select(1); root.get().applyCss(); root.get().layout();
             var models=(ComboBox<ModelCatalogClient.Option>)root.get().lookup("#storyModelCombo");

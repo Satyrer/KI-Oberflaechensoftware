@@ -74,6 +74,9 @@ public class AgentQueueRegression extends AgentClientRegression {
             fixture.actionUsage = Map.of("budgetPolicy","normal-plus-uml-v1","normalActionBudget",15,"normalActionsUsed",15,
                     "actionBudget",15,"totalActionBudget",27,"totalActionsUsed",15,"actionsUsed",15,"umlAttemptBudget",3,"umlAttempts",List.of());
             check(client.status(AgentFixture.ID).actionUsage().normalBudget()==15, "new normal budget accepts fifteen without granting historical jobs credit");
+            fixture.actionUsage = Map.of("budgetPolicy","normal-plus-uml-v1","normalActionBudget",100,"normalActionsUsed",99,
+                    "actionBudget",100,"totalActionBudget",112,"totalActionsUsed",99,"actionsUsed",99,"umlAttemptBudget",3,"umlAttempts",List.of());
+            check(client.status(AgentFixture.ID).actionUsage().normalBudget()==100, "per-job budget above fifteen remains readable");
             fixture.actionUsage = null;
             check(client.status(AgentFixture.ID).actionUsage()==null, "legacy budget remains explicitly unknown");
             check(fixture.applies.get()==0 && fixture.starts.get()==0, "queue actions never apply or direct-start");

@@ -27,6 +27,14 @@ public final class AgentFixture implements AutoCloseable {
     volatile Map<String,Object> qualitySummary;
     volatile Map<String,Object> diagnostics;
     volatile Map<String,Object> actionUsage;
+    volatile Map<String,Object> projectCapabilities = Map.of("uml",true,"apply",true);
+    volatile String projectQualityProfile = "omp01-v1";
+    volatile Map<String,Object> workPlan, stopReason;
+    volatile String developmentMode = "";
+    volatile Map<String,Object> developmentAcceptance;
+    volatile String appliedBody;
+    boolean correctionAvailable;
+    final List<String> corrections = new CopyOnWriteArrayList<>();
     volatile boolean queuePaused = true, failQueueAfterCommit, queueConflict;
     volatile String queueError = "", blockedEntry = "";
     volatile Object queueOverride;
@@ -62,7 +70,7 @@ public final class AgentFixture implements AutoCloseable {
                 if(delayMillis>0) Thread.sleep(delayMillis);
                 Object response; int code=200;
                 if(path.endsWith("/models")) response=Map.of("ok",true,"models",List.of(Map.of("id","test-coder","label","Testmodell","available",true,"tasks",List.of("coding"))));
-                else if(path.endsWith("/projects")) response=Map.of("ok",true,"projects",List.of(Map.of("projectId","fixture","profile","python","models",List.of("auto","test-coder"),"capabilities",Map.of("uml",true,"apply",true),"qualityProfile","omp01-v1")));
+                else if(path.endsWith("/projects")) response=Map.of("ok",true,"projects",List.of(Map.of("projectId","fixture","profile","python","models",List.of("auto","test-coder"),"capabilities",projectCapabilities,"qualityProfile",projectQualityProfile)));
                 else if(path.contains("/queue")) {
                     if (queueConflict && path.endsWith("/start-next")) {
                         queueConflict=false;queuePaused=true;queueError="project_source_changed";
@@ -81,8 +89,16 @@ public final class AgentFixture implements AutoCloseable {
                     code=202; response=jobRoot();
                     if(firstStartFails && starts.get()==1) { code=503; response=Map.of("ok",false,"error",Map.of("code","fixture_unavailable")); }
                 } else if(path.endsWith("/review")) response=reviewRoot();
+                else if(path.endsWith("/review-correction")) {
+                    if(!("Bearer "+OPERATOR).equals(auth)) throw new AssertionError("wrong correction credential");
+                    corrections.add(body);
+                    code=202;
+                    response=Map.of("ok",true,"entry",Map.of("projectId","fixture","jobId","e".repeat(32)),
+                            "findingId","d".repeat(64));
+                }
                 else if(path.contains("/diagrams/")) response=Map.of("ok",true,"diagram",diagram(true));
                 else if(path.endsWith("/apply")) {
+                    appliedBody = body;
                     applies.incrementAndGet();
                     if(!("Bearer "+OPERATOR).equals(auth)) throw new AssertionError("wrong apply credential");
                     status="completed";
@@ -121,6 +137,11 @@ public final class AgentFixture implements AutoCloseable {
         result.put("errorCode",null);result.put("cancelRequested",false);result.put("modelSelection","auto");
         result.put("modelSeconds",modelSeconds);result.put("modelMillisecondsUsed",usedMilliseconds);result.put("modelMillisecondsRemaining",remainingMilliseconds);result.put("modelMillisecondsReserved",reservedMilliseconds);
         result.put("actionBudget",10);result.put("actionsUsed",1);result.put("reviewAvailable",Set.of("awaiting_review","completed").contains(status));
+        if (workPlan!=null) result.put("workPlan",workPlan);
+        if (!developmentMode.isEmpty()) result.put("developmentMode", developmentMode);
+        if (stopReason!=null) result.put("stopReason",stopReason);
+        result.put("createdAt",new java.math.BigDecimal("1793383200.125")); result.put("startedAt",status.equals("queued") ? null : new java.math.BigDecimal("1793383260.250"));
+        result.put("finishedAt",Set.of("awaiting_review","completed","failed","cancelled","exhausted").contains(status) ? new java.math.BigDecimal("1793383320.500") : null);
         result.put("statusPath","https://untrusted.invalid/do-not-follow");
         if (qualitySummary != null) result.put("quality", qualitySummary);
         if (diagnostics != null) result.put("diagnostics", diagnostics);
@@ -159,9 +180,15 @@ public final class AgentFixture implements AutoCloseable {
     Map<String,Object> reviewRoot() {
         Map<String,Object> review=new LinkedHashMap<>();
         review.put("projectId","fixture");review.put("reviewId",REVIEW);review.put("diff",DIFF);
+        if (developmentAcceptance != null) review.put("developmentAcceptance", developmentAcceptance);
         review.put("diffSha256",AgentClient.sha256(DIFF.getBytes(StandardCharsets.UTF_8)));
         review.put("checks",List.of(Map.of("name","Verhaltenstest add","status","passed","exit_code",0)));
         review.put("operations",List.of(Map.of("path","example.py","kind","modify")));
+        if (correctionAvailable && status.equals("awaiting_review")) {
+            review.put("correctionAvailable",true);
+            review.put("operations",List.of(Map.of("path","example.py","kind","modify","after_sha256","d".repeat(64))));
+            if (!corrections.isEmpty()) review.put("corrections",List.of(Map.of("jobId","e".repeat(32))));
+        }
         review.put("warnings",List.of("Isolierte Testdaten. Keine Nutzerdateien beteiligt."));
         review.put("approvalGranted",status.equals("completed"));review.put("diagrams",List.of(diagram(false)));
         review.put("adoption",Map.of("available",!status.equals("completed"),"confirmation",status.equals("completed")?"":"APPROVE "+REVIEW));

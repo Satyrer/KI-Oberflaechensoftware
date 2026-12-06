@@ -32,6 +32,8 @@ public class AgentClientRegression {
             check(client.start(fixture.request()).phase().isEmpty(),"initial null phase");
             fixture.status="running";
             check(client.status(AgentFixture.ID).active(),"running status");
+            check(client.status(AgentFixture.ID).startedAt().equals(java.time.Instant.ofEpochMilli(1793383260250L)),"execution start keeps milliseconds");
+            check(client.status(AgentFixture.ID).finishedAt()==null,"running has no fabricated finish");
             check(client.status(AgentFixture.ID).quality()==null,"legacy response never invents task acceptance");
             check(client.status(AgentFixture.ID).diagnostics()==null,"older jobs tolerate missing diagnostics");
             fixture.diagnostics=AgentFixture.diagnostics();
@@ -85,6 +87,36 @@ public class AgentClientRegression {
             check(!client.review(AgentFixture.ID).adoptionAvailable(),"completed review remains readable without apply");
             check(fixture.paths.stream().allMatch(p->p.startsWith("/webhook/schreib-ai/agent/")),"server status URLs ignored");
             check(fixture.authorizations.stream().filter(a->a.equals("Bearer "+AgentFixture.OPERATOR)).count()==1,"separate operator credential");
+            check(review.correctionPath().isEmpty(),"older agents do not advertise review correction");
+            fixture.status="awaiting_review";
+            fixture.correctionAvailable=true;
+            var correctable=client.review(AgentFixture.ID);
+            var receiptData=Map.of("runnerId","f".repeat(32),"logSha256","1".repeat(64),
+                    "candidateSha256","d".repeat(64),"reportStatus","failed",
+                    "checks",Map.of("test_valid","ok","test_type","FAIL"));
+            var receipt=AgentClient.correctionReceipt(correctable, AgentJson.encode(
+                    Map.of("jobId",AgentFixture.ID,"projectId","fixture","independent",receiptData)));
+            check(receipt.failures().equals(List.of("test_type")),"runner failure from original report");
+            reject(()->AgentClient.correctionReceipt(correctable,AgentJson.encode(
+                    Map.of("jobId","e".repeat(32),"independent",receiptData))),"wrong source report");
+            var changed=new HashMap<String,Object>(receiptData);
+            changed.put("candidateSha256","0".repeat(64));
+            reject(()->AgentClient.correctionReceipt(correctable,AgentJson.encode(changed)),"wrong candidate");
+            changed.put("candidateSha256",receipt.candidateSha256());
+            changed.put("checks",Map.of("test_type","ok"));
+            reject(()->AgentClient.correctionReceipt(correctable,AgentJson.encode(changed)),"report without failure");
+            for(int repeat=0;repeat<2;repeat++)
+                check(client.requestCorrection(correctable,receipt,"Unexpected type accepted",AgentFixture.OPERATOR)
+                        .equals("e".repeat(32)),"correction job in the same project");
+            check(fixture.corrections.size()==2 && fixture.corrections.get(0).equals(fixture.corrections.get(1)),
+                    "retry sends the same idempotency key");
+            check(client.review(AgentFixture.ID).correctionJobs().equals(List.of("e".repeat(32))),
+                    "source review links to the queued correction");
+            var posted=(Map<?,?>)AgentJson.parse(fixture.corrections.getFirst());
+            check(posted.get("receipt").equals(receiptData) && posted.get("reviewId").equals(correctable.reviewId())
+                    && posted.get("diffSha256").equals(correctable.diffSha256()) && posted.get("path").equals("example.py")
+                    && !posted.containsKey("task"),"correction sends finding and exact reviewed identities");
+            fixture.correctionAvailable=false;
             for(String fault:List.of("apply-not-completed","apply-cancelled")) {
                 fixture.fault=fault;
                 reject(()->client.apply(review,AgentFixture.OPERATOR,"Tester",review.confirmation()),"inconsistent adoption "+fault);
@@ -111,8 +143,9 @@ public class AgentClientRegression {
             check(AgentJson.encode(AgentClient.startBody(request)).contains("\"revision\":7"),"context revision preserved");
             reject(()->AgentClient.startBody(new AgentClient.StartRequest("fixture","x",base.requestKey(),"auto",List.of(reference,reference),false,List.of(),1800,3,1)),"duplicate context");
             reject(()->AgentClient.startBody(new AgentClient.StartRequest("fixture","x",base.requestKey(),"auto",List.of(),false,base.requiredDiagrams(),1800,3,1)),"required UML without tool");
-            reject(()->AgentClient.startBody(new AgentClient.StartRequest("fixture","x",base.requestKey(),"auto",List.of(),false,List.of(),90,16,1)),"action budget");
+            reject(()->AgentClient.startBody(new AgentClient.StartRequest("fixture","x",base.requestKey(),"auto",List.of(),false,List.of(),90,101,1)),"action budget");
             check(AgentClient.startBody(new AgentClient.StartRequest("fixture","x",base.requestKey(),"auto",List.of(),false,List.of(),90,15,1)).get("actions").equals(15), "fifteen normal actions accepted");
+            check(AgentClient.startBody(new AgentClient.StartRequest("fixture","x",base.requestKey(),"auto",List.of(),false,List.of(),90,100,1)).get("actions").equals(100), "one hundred normal actions preserved in request");
             reject(()->AgentClient.startBody(new AgentClient.StartRequest("fixture"," ",base.requestKey(),"auto",List.of(),false,List.of(),1800,3,1)),"empty task");
         }
         System.out.println("PASS: "+checks+" client checks; strict bounded JSON, fixed routes, credential isolation, review/diff/PNG binding and adoption.");

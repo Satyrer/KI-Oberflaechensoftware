@@ -36,6 +36,7 @@ public class EphemeralQueueRegression extends EphemeralUiRegression {
         Path fixture=Files.createTempDirectory(audit,"ephemeral-queue-");Path token=fixture.resolve("test.token");
         Files.writeString(token,"test-only-credential-012345678901234567890123456789");
         System.setProperty("ki.queueMonitorDirectory",fixture.toString());
+        System.setProperty("ki.runArchiveDirectory",fixture.resolve("no-private-archive").toString());
         AtomicReference<String> response=new AtomicReference<>(document(ROW));AtomicInteger reads=new AtomicInteger(),redirects=new AtomicInteger();AtomicBoolean redirect=new AtomicBoolean(),stall=new AtomicBoolean();
         CountDownLatch releaseStall=new CountDownLatch(1),generationStarted=new CountDownLatch(1),releaseGeneration=new CountDownLatch(1);
         HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -85,7 +86,13 @@ public class EphemeralQueueRegression extends EphemeralUiRegression {
                 check(row.number()==normalBefore+1 && row.title().equals("Auftrag "+row.number()) && row.area().equals("Dolphinlauf"),"generic title/context and shared normal/private sequence");
                 check(row.status().equals("In Bearbeitung") && row.tone().equals("running"),"existing running name/color");
                 table.getSelectionModel().selectFirst();String detail=EphemeralQueueRegression.<TextArea>field(loader,"selectionDetails").getText();
-                check(detail.equals(row.title()+"\nKontext: Dolphinlauf\nStatus: In Bearbeitung"),"selection only number/context/status");
+                String expected=row.title()+"\nKontext: Dolphinlauf\nStatus: In Bearbeitung\n"
+                        +kioberflaeche.queue.JobTimes.details(java.time.Instant.ofEpochSecond(1793180000L),null,null,"running")
+                        +"\nmem only: keine Dateiablage, auch keine Iterationsschritte.";
+                check(detail.equals(expected),"selection only generic reference/status/times and no-archive notice");
+                var include=WorkQueueController.class.getDeclaredMethod("includeSelectedArchive");include.setAccessible(true);
+                include.invoke(loader.getController());
+                check(EphemeralQueueRegression.<Label>field(loader,"archiveStatus").getText().contains("mem only"),"private run cannot be queued for archive");
             });
             ActivityRegistry after=new ActivityRegistry();after.start("Test","Normal after","Verarbeitung");
             check(JobNumbers.forId("local:"+after.snapshot().getFirst().id())==normalBefore+2,"normal/private/normal use one counter");

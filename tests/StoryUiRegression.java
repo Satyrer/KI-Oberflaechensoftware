@@ -60,6 +60,290 @@ public class StoryUiRegression {
         for(int y=0;y<height;y++) for(int x=0;x<width;x++) output.setRGB(x,y,screenshot.getPixelReader().getArgb(x,y));
         ImageIO.write(output,"png",path.toFile());
     }
+    static void verifyAgentAnalysis(HttpServer server, FXMLLoader loader, StoryAgentClient.Source source, Path audit) throws Exception {
+        String route = "/webhook/schreib-ai/story-agent/jobs", id = "a".repeat(32);
+        String credential = UUID.randomUUID().toString();
+        String quote = source.text().substring(0, source.text().offsetByCodePoints(0, 6));
+        Map<String,Object> span = Map.of("path", source.path(), "source_sha256", source.hash(), "source_revision", "r1",
+                "start", 0, "end", 6, "quote", quote);
+        var report = new java.util.LinkedHashMap<String,Object>(Map.of("schema","story.result.v1", "operation","analyze",
+                "status","analyzed", "offset_unit", "unicode-codepoint-half-open",
+                "source_manifest",List.of(Map.of("path",source.path(),"sha256",source.hash(),"revision","r1")),
+                "findings",List.of(Map.of("category","Handlung","status","supported","claim","Geprüfter Testbefund","evidence",List.of(span)))));
+        AtomicReference<Map<String,Object>> submitted = new AtomicReference<>();
+        AtomicReference<Map<String,String>> qualification = new AtomicReference<>(Map.of(
+                "quote","fand das Salzsiegel","method","local_source_comparison","source_quote",quote));
+        AtomicReference<Map<String,Object>> correctedDraft = new AtomicReference<>();
+        AtomicReference<String> servedState = new AtomicReference<>("completed");
+        String contextId = "c".repeat(64);
+        server.createContext(route, exchange -> {
+            try {
+                if (!("Bearer " + credential).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    exchange.sendResponseHeaders(401,-1); return;
+                }
+                String path = exchange.getRequestURI().getPath();
+                String body;
+                if (path.equals(route) && exchange.getRequestMethod().equals("POST")) {
+                    submitted.set(SimpleJson.asObject(SimpleJson.parse(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8))));
+                    body = StoryReviewStore.json(Map.of("id",id,"state","queued"));
+                } else if (path.equals(route + "/" + id)) body = StoryReviewStore.json(Map.of("id",id,"state",servedState.get()));
+                else if (path.equals(route + "/" + id + "/result")) {
+                    var result = new java.util.LinkedHashMap<>(report);
+                    var operation = submitted.get().get("operation");
+                    if ("index_context".equals(operation) || "continue".equals(operation)) {
+                        result.put("operation", operation);
+                        result.put("context_index", Map.of("context_id",contextId,"points",1,"source_manifest",report.get("source_manifest")));
+                        if ("continue".equals(operation)) {
+                            result.put("draft",Map.of("text","Sie fand das Salzsiegel wieder.", "review",Map.of(
+                                    "verdict","partial","reason","Der Fund gelingt. Wie sie ihn erkennt, bleibt offen.",
+                                    "qualification",qualification.get())));
+                            if (correctedDraft.get() != null) result.put("draft", correctedDraft.get());
+                            result.put("continuation_context",List.of(Map.of("path",source.path(),"sha256",source.hash(),
+                                    "revision","r1","purpose","retrieved","text",quote,"start",0,"end",6)));
+                            if ("story-abnahme".equals(submitted.get().get("project_id"))) {
+                                result.put("continuation_context", List.of());
+                                result.put("draft", Map.of("text", "Mara öffnete die Schublade."));
+                            }
+                        }
+                    }
+                    if (!"completed".equals(servedState.get())) {
+                        result.put("status","needs_review");
+                        result.put("termination",Map.of("state",servedState.get(),"error","synthetic_stop",
+                                "last_attempt",Map.of("step","analyze.chunk-2.0","state","error","gateway_error","synthetic_timeout")));
+                        result.put("coverage", Map.of("processed_chunks",1,"verified_chunks",1));
+                    }
+                    body = StoryReviewStore.json(result);
+                }
+                else { exchange.sendResponseHeaders(404,-1); return; }
+                byte[] response = body.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200,response.length); exchange.getResponseBody().write(response);
+            } finally { exchange.close(); }
+        });
+        AtomicReference<javafx.stage.Stage> window = new AtomicReference<>();
+        fx(() -> {
+            Platform.setImplicitExit(false);
+            ((Button)control(loader,"storyAnalysisButton")).fire();
+            var stage = javafx.stage.Window.getWindows().stream().filter(w -> w instanceof javafx.stage.Stage s
+                    && s.getTitle().equals("Storyagent · Analyse und Fortsetzung")).findFirst()
+                    .orElseThrow(() -> new AssertionError(((Label)control(loader,"statusLabel")).getText()));
+            window.set((javafx.stage.Stage)stage);
+            check(!((CheckBox)stage.getScene().lookup("#storyMedicalReference")).isSelected(), "medical reference defaults off");
+            var moral = (CheckBox)stage.getScene().lookup("#storyMoralAnalysis");
+            check(moral.isVisible() && !moral.isSelected(), "moral module is optional in source analysis");
+            ((PasswordField)stage.getScene().lookup("#storyAnalysisKey")).setText(credential);
+            ((Button)stage.getScene().lookup("#storyAnalysisSubmit")).fire();
+        });
+        AtomicReference<String> visible = new AtomicReference<>("");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline && !visible.get().contains("Geprüfter Testbefund")) {
+            fx(() -> visible.set(((TextArea)window.get().getScene().lookup("#storyAnalysisReport")).getText()));
+            Thread.sleep(20);
+        }
+        check(visible.get().contains(quote), "new analysis displays original passage");
+        for (String state : List.of("interrupted", "cancelled", "failed", "exhausted")) {
+            servedState.set(state);
+            fx(() -> ((Button)window.get().getScene().lookup("#storyAnalysisFetch")).fire());
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (System.nanoTime() < deadline && !visible.get().contains("Teilbericht · " + state)) {
+                fx(() -> visible.set(((TextArea)window.get().getScene().lookup("#storyAnalysisReport")).getText()));
+                Thread.sleep(20);
+            }
+            check(visible.get().contains("Teilbericht · " + state) && visible.get().contains("synthetic_timeout")
+                    && visible.get().contains(quote), "UI retrieved terminal partial report and grounded findings for " + state);
+        }
+        check(submitted.get() != null && "Alpha".equals(submitted.get().get("project_id"))
+                && "analyze".equals(submitted.get().get("operation")), "new analysis is solely project-bound analyze");
+        var sources = SimpleJson.asArray(submitted.get().get("sources"));
+        check(sources.size() == 1 && SimpleJson.asObject(sources.getFirst()).get("sha256").equals(source.hash()), "only selected source submitted");
+        check(!StoryReviewStore.json(submitted.get()).contains(credential), "credential absent from job body");
+        var defaultModules = SimpleJson.asArray(submitted.get().get("modules"));
+        check(defaultModules.size() == 3 && defaultModules.stream().allMatch(m ->
+                "off".equals(SimpleJson.asObject(m).get("mode")) && !"humanmedizin".equals(SimpleJson.asObject(m).get("id"))),
+                "original three modules only in default payload");
+        Object defaultKey = submitted.get().get("request_key");
+        var legacy = new StoryAgentClient("http://127.0.0.1:" + server.getAddress().getPort());
+        legacy.submit(source, "Alpha", "compatibility-check", credential, "de", "test", "", false, false, false, true);
+        check(defaultModules.equals(SimpleJson.asArray(submitted.get().get("modules"))), "existing client signature retains wire format");
+        servedState.set("completed");
+        fx(() -> {
+            ((CheckBox)window.get().getScene().lookup("#storyMoralAnalysis")).fire();
+            ((Button)window.get().getScene().lookup("#storyAnalysisSubmit")).fire();
+        });
+        awaitAgentReport(window.get(), "Geprüfter Testbefund");
+        var withMoral = new java.util.ArrayList<>(defaultModules);
+        withMoral.add(Map.of("id", "story-moral", "mode", "analysis"));
+        check(withMoral.equals(SimpleJson.asArray(submitted.get().get("modules")))
+                && !defaultKey.equals(submitted.get().get("request_key")), "independent moral opt-in changes module and job key");
+        fx(() -> {
+            ((CheckBox)window.get().getScene().lookup("#storyMoralAnalysis")).fire();
+            ((Button)window.get().getScene().lookup("#storyAnalysisSubmit")).fire();
+        });
+        awaitAgentReport(window.get(), "Geprüfter Testbefund");
+        check(defaultModules.equals(SimpleJson.asArray(submitted.get().get("modules")))
+                && defaultKey.equals(submitted.get().get("request_key")), "clearing moral module restores previous analysis request");
+        fx(() -> {
+            ((CheckBox)window.get().getScene().lookup("#storyMedicalReference")).fire();
+            ((Button)window.get().getScene().lookup("#storyAnalysisSubmit")).fire();
+        });
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        do {
+            fx(() -> visible.set(((TextArea)window.get().getScene().lookup("#storyAnalysisReport")).getText()));
+            if (visible.get().contains("Geprüfter Testbefund")) break;
+            Thread.sleep(20);
+        } while (System.nanoTime() < deadline);
+        check(visible.get().contains("Geprüfter Testbefund"), "selected medical source submission completed");
+        var chosen = new java.util.ArrayList<>(defaultModules);
+        chosen.add(Map.of("id", "humanmedizin", "mode", "reference"));
+        check(chosen.equals(SimpleJson.asArray(submitted.get().get("modules"))), "selected medical source reaches HTTP as a reference");
+        check(!defaultKey.equals(submitted.get().get("request_key")), "module selection changes the idempotency key");
+        fx(() -> {
+            var scene = window.get().getScene();
+            var moral = (CheckBox)scene.lookup("#storyMoralAnalysis");
+            moral.fire();
+            ((ComboBox<StoryAgentClient.Operation>)scene.lookup("#storyAgentOperation")).setValue(StoryAgentClient.Operation.INDEX);
+            check(!moral.isVisible() && !moral.isManaged(), "index view hides moral analysis");
+            ((Button)scene.lookup("#storyAnalysisSubmit")).fire();
+        });
+        awaitAgentReport(window.get(), "gespeicherte Abschnitte");
+        check("index_context".equals(submitted.get().get("operation")) && submitted.get().containsKey("sources")
+                && SimpleJson.asArray(submitted.get().get("modules")).isEmpty(),
+                "index sends original and uses index_context");
+        fx(() -> {
+            var scene = window.get().getScene();
+            check(contextId.equals(((TextField)scene.lookup("#storyContextId")).getText()), "published context ID available");
+            ((ComboBox<StoryAgentClient.Operation>)scene.lookup("#storyAgentOperation")).setValue(StoryAgentClient.Operation.CONTINUE);
+            check(!scene.lookup("#storyMoralAnalysis").isVisible(), "writing view hides moral analysis");
+            ((TextField)scene.lookup("#storyAgentInstruction")).setText("Lass sie das Salzsiegel finden.");
+            ((Button)scene.lookup("#storyAnalysisSubmit")).fire();
+        });
+        awaitAgentReport(window.get(), "Sie fand das Salzsiegel wieder.");
+        awaitAgentReport(window.get(), "Fachprüfung · Teilweise erfüllt");
+        awaitAgentReport(window.get(), "Prüfmethode · Lokaler Quellenabgleich des Storyagenten");
+        awaitAgentReport(window.get(), "Originalbeleg · " + quote);
+        awaitAgentReport(window.get(), "Entwurfsbeleg · fand das Salzsiegel");
+        check(contextId.equals(submitted.get().get("context_id")) && !submitted.get().containsKey("sources"),
+                "continue sends stored binding without resending source");
+        check(SimpleJson.asArray(submitted.get().get("modules")).contains(Map.of("id","humanmedizin","mode","reference")),
+                "continuation forwards selected medical reference");
+        check(!SimpleJson.asArray(submitted.get().get("modules")).contains(Map.of("id", "story-moral", "mode", "analysis")),
+                "continuation skips the previously selected moral module");
+        expectFailure(() -> legacy.report(id,credential,source,StoryAgentClient.Operation.CONTINUE,"d".repeat(64)),
+                "different snapshot rejected");
+        legacy.submit(StoryAgentClient.Operation.CONTINUE, null, contextId, "Alpha","context-only",credential,"Deutsch","test",
+                "Schreibe weiter", false,false,false,true,false);
+        check(!submitted.get().containsKey("sources")
+                && legacy.report(id,credential,null,StoryAgentClient.Operation.CONTINUE,contextId).text().contains("Originalbeleg · " + quote),
+                "a local source file is optional for a stored snapshot");
+        qualification.set(Map.of("quote","fand das Salzsiegel","method","local_source_comparison","source_quote","Ein erfundener Originalbeleg."));
+        expectFailure(() -> legacy.report(id,credential,source,StoryAgentClient.Operation.CONTINUE,contextId),
+                "source comparison rejects a fabricated original quote against the bound local source");
+        qualification.set(Map.of("quote","fand das Salzsiegel"));
+        String historicReport = legacy.report(id,credential,source,StoryAgentClient.Operation.CONTINUE,contextId).text();
+        check(historicReport.contains("Beleg · fand das Salzsiegel") && !historicReport.contains("Lokaler Quellenabgleich"),
+                "historical qualification displays its draft quote without attributing an original");
+        System.out.println("PASS: source comparison identifies original and draft in the story dialog, rejects an incorrect original, and preserves historical draft-only reports.");
+        String cupSentence = "Sie hob den Becher mit der linken Hand.";
+        String cupText = "Mara antwortete. " + cupSentence + " Der Wächter nickte.";
+        String unchanged = "Der Autor hat den beanstandeten Satz 2 unverändert erneut eingereicht.";
+        Map<String,Object> issue = Map.of("code","unexplained_object","item","Becher","sentence",2,"quote",cupSentence);
+        var correction = Map.of("code","unchanged_correction","step","draft.continue.replace.2","sentence",2,"message",unchanged);
+        correctedDraft.set(Map.of("text",cupText,"review",Map.of("verdict","open","reason","Der Übergang fehlt.",
+                        "issues",List.of(issue)),"correction_outcome",correction));
+        String cupReport = legacy.report(id,credential,source,StoryAgentClient.Operation.CONTINUE,contextId).text();
+        check(cupReport.contains("Beanstandeter Satz 2 · " + cupSentence)
+                && cupReport.contains("Selbstkorrektur · " + unchanged), "target sentence and unchanged correction are displayed");
+        String repeated = "Der Autor hat den abgelehnten Ersatz für Satz 2 mit 2 Sätzen unverändert eingereicht.";
+        correctedDraft.set(Map.of("text",cupText,"review",Map.of("verdict","open"),
+                "correction_outcome",Map.of("code","unchanged_invalid_replacement","message",repeated)));
+        check(legacy.report(id,credential,source,StoryAgentClient.Operation.CONTINUE,contextId).text().contains("Selbstkorrektur · " + repeated),
+                "repeated invalid replacement is shown without treating it as an accepted draft");
+        correctedDraft.set(Map.of("text","Anderer Text.", "review",Map.of("verdict","open","issues",List.of(issue))));
+        expectFailure(() -> legacy.report(id,credential,source,StoryAgentClient.Operation.CONTINUE,contextId),
+                "an object finding must identify a passage in the actual draft");
+        correctedDraft.set(null);
+        System.out.println("PASS: corrected story report identifies the disputed prop sentence and an unchanged submission.");
+        legacy.submit(StoryAgentClient.Operation.CONTINUE, source, "", "Alpha","first-continue",credential,"Deutsch","test",
+                "Schreibe weiter",true,true,true,true,false);
+        check(submitted.get().containsKey("sources") && !submitted.get().containsKey("context_id")
+                && SimpleJson.asArray(submitted.get().get("modules")).contains(Map.of("id","story-gewalt","mode","writing")),
+                "direct continuation from source with explicit writing module");
+        System.out.println("PASS: normal Story UI indexes original, reuses returned snapshot without resending source, shows linked draft and rejects wrong snapshot.");
+        fx(() -> window.get().close());
+        System.out.println("PASS: Humanmedizin defaults absent, old client compatible, UI opt-in sends reference mode and changes the job key");
+        System.out.println("PASS: Moral analysis is independent and opt-in; disabling it restores the original request and key; index and continuation omit it.");
+        expectFailure(() -> StoryAgentClient.render(report, new StoryAgentClient.Source(source.project(), source.path(), "alt", StoryWorkspace.hash("alt"))),
+                "stale report rejected");
+        var badSpan = new java.util.LinkedHashMap<>(span); badSpan.put("quote","falsch");
+        report.put("findings",List.of(Map.of("evidence",List.of(badSpan))));
+        expectFailure(() -> StoryAgentClient.render(report, source), "fabricated quote rejected");
+        servedState.set("completed");
+        String sample = "Der Messingschlüssel liegt in der Schublade.";
+        String sampleHash = StoryWorkspace.hash(sample);
+        String path = "sources/story-test.txt";
+        report.put("source_manifest", List.of(Map.of("path", path, "sha256", sampleHash, "revision", "r1")));
+        var evidence = Map.of("path", path, "source_sha256", sampleHash, "source_revision", "r1",
+                "start", 0, "end", 3, "quote", "Der");
+        report.put("findings", List.of(Map.of("category", "Handlung", "status", "supported", "claim", "Testquelle geprüft",
+                "evidence", List.of(evidence))));
+        Path keyFile = Files.createTempFile("story-ui-fixture-", ".token");
+        try {
+            Files.writeString(keyFile, credential);
+            var s = kioberflaeche.system.OperatorSettings.load();
+            var settings = new kioberflaeche.system.OperatorSettings(s.agentenraumScript(), s.blenderScript(),
+                    s.documentRunner(), s.documentStore(), s.blenderStore(), s.python(), keyFile, null);
+            fx(() -> {
+                var center = new kioberflaeche.ui.AgentCenterView("http://127.0.0.1:" + server.getAddress().getPort(), settings);
+                var tabs = (TabPane) center.node();
+                check(tabs.getSelectionModel().getSelectedItem().getText().equals("Story-Test"), "Story-Test erreichbar");
+                var scene = new Scene(tabs, 1080, 740);
+                var stage = new javafx.stage.Stage();
+                stage.setScene(scene);
+                stage.show();
+                window.set(stage);
+                ((TextArea)scene.lookup("#storyTestSource")).setText(sample);
+                ((Button)scene.lookup("#storyAnalysisSubmit")).fire();
+            });
+            awaitAgentReport(window.get(), "Testquelle geprüft");
+            fx(() -> image(window.get().getScene().getRoot(), 1080, 740, audit.resolve("story-direkttest.png")));
+            var testRequest = submitted.get();
+            var sent = SimpleJson.asObject(SimpleJson.asArray(testRequest.get("sources")).getFirst());
+            check(testRequest.get("project_id").equals("story-abnahme") && sent.get("text").equals(sample)
+                    && sent.get("sha256").equals(sampleHash), "Direkter Story-Test mit lokaler Testquelle und hinterlegtem Schlüssel");
+            var previousKey = testRequest.get("request_key");
+            fx(() -> ((Button)window.get().getScene().lookup("#storyAnalysisSubmit")).fire());
+            awaitAgentReport(window.get(), "Testquelle geprüft");
+            check(!previousKey.equals(submitted.get().get("request_key")), "Wiederholung erzeugt einen eigenen Testauftrag");
+            fx(() -> {
+                var scene = window.get().getScene();
+                ((ComboBox<StoryAgentClient.Operation>)scene.lookup("#storyAgentOperation")).setValue(StoryAgentClient.Operation.CONTINUE);
+                ((TextField)scene.lookup("#storyAgentInstruction")).setText("Schreibe einen weiteren Satz.");
+                ((Button)scene.lookup("#storyAnalysisSubmit")).fire();
+            });
+            awaitAgentReport(window.get(), "Mara öffnete die Schublade.");
+            fx(() -> ((Button)window.get().getScene().lookup("#storyAnalysisSubmit")).fire());
+            awaitAgentReport(window.get(), "Mara öffnete die Schublade.");
+            check(submitted.get().get("operation").equals("continue") && submitted.get().containsKey("sources")
+                    && !submitted.get().containsKey("context_id"), "Fortsetzung bindet weiterhin die sichtbare Testquelle");
+        } finally {
+            fx(() -> window.get().close());
+            Files.deleteIfExists(keyFile);
+        }
+        System.out.println("PASS: Story-Test in der Auftragszentrale, Analyse mit Projektschlüssel, belegtes Ergebnis und getrennte Wiederholung.");
+        System.out.println("PASS: dedicated story-agent GUI, project credential, single frozen source, opt-in modules, original spans, stale and fabricated evidence");
+        System.out.println("PASS: completed, interrupted, cancelled, failed and exhausted reports opened through JavaFX submit/reload controls");
+    }
+
+    private static void awaitAgentReport(javafx.stage.Stage stage, String expected) throws Exception {
+        var visible = new AtomicReference<String>("");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        do {
+            fx(() -> visible.set(((TextArea)stage.getScene().lookup("#storyAnalysisReport")).getText()));
+            if (visible.get().contains(expected)) return;
+            Thread.sleep(20);
+        } while (System.nanoTime() < deadline);
+        throw new AssertionError("Missing Story report: " + expected);
+    }
+
     public static void main(String[] args) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((thread,error)-> { error.printStackTrace(); System.exit(1); });
         Path audit=Path.of(args[0]); Path workspace=Files.createDirectory(audit.resolve("test-workspace-"+UUID.randomUUID()));
@@ -218,6 +502,7 @@ public class StoryUiRegression {
             ((TextArea)control(loader,"instructionArea")).setText("Kontext ordnen, widerspruechliche Aussagen sichtbar halten.");
         });
         FXMLLoader loader=loaded.get();
+        verifyAgentAnalysis(server, loader, StoryAgentClient.Source.load(alpha, "sources/story-briefing.md"), audit);
         mockResponse.set(warningResponse(response("Alpha","overview/context.md","UI-Vorschlag: Alle belegten Motive bleiben sichtbar."),QUALITY_WARNING));
         entered.set(new CountDownLatch(1)); release.set(new CountDownLatch(1));
         fx(()->((Button)control(loader,"runTaskButton")).fire());
