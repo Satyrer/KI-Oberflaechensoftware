@@ -15,6 +15,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.control.SplitPane?>
+<?import kioberflaeche.ui.TextProfilePane?>
 
 <BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="kioberflaeche.controller.ChatController" styleClass="root">
     <left>
@@ -111,6 +112,9 @@
                         <fx:include source="image_catalog_tab.fxml"/>
                     </Tab>
                 </TabPane>
+            </Tab>
+            <Tab id="textProfileTab" text="Textprofilanalyse">
+                <TextProfilePane/>
             </Tab>
             <Tab fx:id="systemTab" text="System">
                 <TabPane fx:id="systemTabs" tabClosingPolicy="UNAVAILABLE">
