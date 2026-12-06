@@ -65,3 +65,12 @@ transcription.command=
 
 # Local storage folders. These folders are ignored by Git.
 chat.directory=chats
+
+# Auftragszentrale und Agentenraum (seit 22.11.2026). Leere Werte verwenden die Standardpfade im Arbeitsbereich.
+# agentenraum.script=C:\KI Arbeitsbereich\Eigene AI\Projekt\eigene-ai-rag\tools\agentenraum\Agentenraum.ps1
+# werkzeug.blender.script=C:\KI Arbeitsbereich\Eigene AI\Projekt\eigene-ai-rag\tools\agentenraum\Blender.ps1
+# dokument.runner=C:\KI Arbeitsbereich\00_Auswertungen und Ausgaben\00_Testumgebung\Runner\Storydokument
+python.command=python
+# Lokale Dateien mit Projektschlüsseln (nur lesbar für den eigenen Benutzer); Werte nie hier eintragen.
+agent.story.tokenFile=
+agent.sport.tokenFile=

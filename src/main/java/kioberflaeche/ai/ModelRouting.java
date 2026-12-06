@@ -12,6 +12,18 @@ public final class ModelRouting {
         try { return summary(SimpleJson.asObject(SimpleJson.parse(raw))); } catch(RuntimeException ignored) { return "Modell vom Server nicht bestaetigt."; }
     }
     public static String summary(Map<String,Object> root) {
+        var answer = SimpleJson.asObject(root.get("knowledgeAssessment"));
+        var ai = SimpleJson.asObject(root.get("ai"));
+        if (Boolean.TRUE.equals(ai.get("skipped")) && "verified_knowledge_answer".equals(ai.get("reason"))
+                && "biologie".equals(answer.get("module"))) {
+            var evidence = SimpleJson.asObject(answer.get("evidence"));
+            var observation = SimpleJson.asObject(evidence.get("image_observation"));
+            var routing = SimpleJson.asObject(observation.get("modelRouting"));
+            String revision = SimpleJson.asString(answer.get("revision"));
+            String selected = SimpleJson.asString(routing.get("selected"));
+            return "Fachauskunft aus dem Biologiemodul" + (revision.isEmpty() ? "" : " " + revision)
+                    + (selected.isEmpty() ? "" : " · Bildbeobachtung durch " + selected);
+        }
         List<Map<String,Object>> routes=routes(root); Set<String> lines=new LinkedHashSet<>();
         for(var route:routes) {
             String selected=SimpleJson.asString(route.get("selected"));

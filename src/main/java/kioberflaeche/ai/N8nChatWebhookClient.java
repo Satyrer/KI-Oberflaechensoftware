@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -42,19 +43,37 @@ public class N8nChatWebhookClient implements AiClient {
 
     @Override
     public CompletableFuture<Reply> askWithModel(String sessionId, List<ChatMessage> history, String userMessage, String modelSelection, String task) {
-        history=AiClient.recentHistory(history);
+        return askWithReferences(sessionId, history, userMessage, modelSelection, task, null, "");
+    }
+
+    public CompletableFuture<Reply> askWithReferences(String sessionId, List<ChatMessage> history, String userMessage,
+                                                     String modelSelection, String task, Path imageFile, String referenceText) {
+        var recent = AiClient.recentHistory(history);
+        if (referenceText == null || referenceText.codePointCount(0, referenceText.length()) > 12000)
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Der Begleittext darf höchstens 12.000 Zeichen enthalten."));
         if (endpoint.isBlank()) {
             return CompletableFuture.failedFuture(new HttpAiClient.AiRequestException(
                     "n8n-Chat-Webhook-URL fehlt. Bitte Chat URL aus dem n8n Chat Trigger in config/local.properties setzen."
             ));
         }
 
+        if (imageFile == null) return post(buildPayload(sessionId, recent, userMessage, modelSelection, task, null, referenceText), modelSelection);
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return buildPayload(sessionId, recent, userMessage, modelSelection, task, ChatImage.encode(imageFile), referenceText);
+            } catch (java.io.IOException e) {
+                throw new CompletionException(e);
+            }
+        }).thenCompose(payload -> post(payload, modelSelection));
+    }
+
+    private CompletableFuture<Reply> post(String payload, String modelSelection) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint))
                 .version(HttpClient.Version.HTTP_1_1)
                 .timeout(timeout)
                 .header("Content-Type", "application/json; charset=utf-8")
                 .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(buildPayload(sessionId, history, userMessage, modelSelection, task), StandardCharsets.UTF_8));
+                .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
 
         if (!authorization.isBlank()) {
             builder.header("Authorization", authorization);
@@ -80,7 +99,8 @@ public class N8nChatWebhookClient implements AiClient {
                 });
     }
 
-    private String buildPayload(String sessionId, List<ChatMessage> history, String userMessage, String modelSelection, String task) {
+    private String buildPayload(String sessionId, List<ChatMessage> history, String userMessage, String modelSelection, String task,
+                                String encodedImage, String referenceText) {
         StringBuilder payload = new StringBuilder();
         payload.append('{');
         payload.append("\"modelSelection\":\"").append(escape(ModelRouting.normalize(modelSelection))).append("\",");
@@ -89,6 +109,8 @@ public class N8nChatWebhookClient implements AiClient {
         payload.append("\"sessionId\":\"").append(escape(sessionId)).append("\",");
         payload.append("\"chatInput\":\"").append(escape(userMessage)).append("\",");
         payload.append("\"message\":\"").append(escape(userMessage)).append("\",");
+        if (encodedImage != null) payload.append("\"images\":[\"").append(encodedImage).append("\"],");
+        if (!referenceText.isBlank()) payload.append("\"referenceText\":\"").append(escape(referenceText)).append("\",");
         payload.append("\"history\":[");
         for (int i = 0; i < history.size(); i++) {
             if (i > 0) {
