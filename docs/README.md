@@ -74,3 +74,5 @@ Das Hauptfenster ist in vier Bereiche gegliedert: **KI Chat**, **Agenten** (Auft
 Projektschlüssel werden im Feld eingegeben oder aus einer lokalen Datei gelesen (`agent.story.tokenFile`, `agent.sport.tokenFile`
 in `config/local.properties`); sie werden nicht gespeichert oder protokolliert. Tests: `tests/Run-AgentCenterTests.ps1`.
 [Betrieb im Gast](../../eigene-ai-rag/tools/agentenraum/README.md)
+
+- [Textprofilanalyse: TXT, Wortwolke und Wortschloss](textprofilanalyse.md)
