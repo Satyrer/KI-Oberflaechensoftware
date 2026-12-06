@@ -4,6 +4,16 @@ Dieses Handbuch beschreibt die Nutzung der Java-Oberflaeche fuer die lokale KI-V
 
 ## 1. Zweck Der Anwendung
 
+### Geschichten mit gespeichertem Kontext fortsetzen
+
+Öffne im Story-Arbeitsbereich **Storyagent · Analyse und Fortsetzung**. Wähle eine gespeicherte Originaldatei und gib die serverseitige Projektkennung und den Projektschlüssel ein. **Quelle als Kontext speichern** liefert die Kontextkennung. Kopiere sie, wenn du später weiterarbeiten willst. Du kannst auch sofort **Fortsetzung entwerfen** wählen und mit leerem Kennungsfeld deinen Schreibauftrag zur ausgewählten Quelle eingeben.
+
+Für eine spätere Fortsetzung genügt dasselbe Projekt mit seiner Kontextkennung. Der Client übermittelt dann den neuen Schreibauftrag und die gewählten Module. Eine lokale Originaldatei ist dafür optional. Das Ergebnis zeigt den Textvorschlag, das berücksichtigte Manuskriptende und verwendete Fundstellen. Stelle beispielsweise über **Humanmedizin als Fachquelle** zusätzlich Fachwissen zur Verfügung. Die frühere Quellenanalyse bleibt unter **Quelle analysieren** verfügbar.
+
+Ab Storyagent 0.1.4 zeigt **Fachprüfung** im Vorschlag auch **Teilweise erfüllt** an. Der Text darunter benennt den konkreten Mangel und zitiert die dazugehörige Stelle im ausgewählten Entwurf. **Offen** kennzeichnet eine ungeklärte fachliche Frage. Eine technische Unterbrechung ist im Teilbericht als eigener Vorgang sichtbar.
+
+Der Client verwendet den konfigurierten n8n-Zugang `/webhook/schreib-ai/story-agent/jobs`. Kontextablage und Fortsetzung mit Kennung setzen Storyagent 0.1.2 und einen konfigurierten Qdrant-Speicher voraus.
+
 Die KI-Oberflaechensoftware dient als lokales Desktop-Interface fuer die vorhandene KI-VM.
 
 Die Oberflaeche bietet:

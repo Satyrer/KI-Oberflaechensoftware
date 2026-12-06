@@ -56,6 +56,44 @@ Abgeschlossene Quellen benoetigen keinen dauernden Heartbeat.
 Die Anzeige umfasst nur tatsaechlich angeschlossene Quellen. Noch nicht
 angebundene Worker werden nicht als vollstaendig erfasst dargestellt.
 
+## Agentenlaeufe seit 30. Oktober 2026
+
+Die Quelle `coding-agent-jobs` zeigt alle offenen Agentenjobs sowie die letzten
+200 beendeten Jobs, auch ausserhalb der Oberflaeche gestartete Serienlaeufe.
+Jeder Lauf hat eine stabile Job-ID und eine eigene Zeile. OMP1, OMP2/Minitest
+und OMP3/Zwischentest sind erkennbar benannt. Die Anzeige benoetigt keine
+Verbindung zu einem einzelnen Agentenprojekt im Agent-Tab.
+
+Die Details nennen Modellauswahl, Bearbeitungsphase, abgerechnete/gestartete
+Modellaufrufe, Fehlerkennung und die letzte Auftragsmeldung. Aufrufzahlen sind
+keine Fertigstellungsprozente. Der Snapshot-Zeitpunkt beschreibt den Beobachter;
+die letzte Auftragsmeldung beschreibt den Job. Eine abgelaufene Agenten-Lease
+erscheint als **Wiederanlauf nötig**, auch wenn der alte gespeicherte Status
+noch `running` lautet. Eine fachliche Ergebnispruefung bleibt davon getrennt.
+
+Wartepositionen gelten fuer die globale FIFO-Reihenfolge der freigegebenen
+Agentenprojekt-Queues. Ein bereits laufender Job geht diesen Wartepositionen
+voraus. Pausierte Projekte erhalten keine vorgetaeuschte Startposition.
+`held` bedeutet bei einer freigegebenen Queue lediglich, dass der Lauf wartet.
+
+Der separate Gastdienst `schreibai-agent-work-monitor.service` schreibt alle
+fuenf Sekunden nach `Shared/agent-queue-monitor-20261030/monitor-snapshot.json`.
+Die Jobdatenbank wird mit SQLite `mode=ro` und `query_only` gelesen; die
+Hauptdatei ist im Dienst zusaetzlich schreibgeschuetzt eingebunden. SQLite darf
+im Statusverzeichnis seine WAL-/SHM-Sperrdateien anlegen und verwenden.
+Prompts, Quellen, Modellantworten und Tokens werden nicht exportiert.
+Bei einem Lese- oder Mountfehler bleibt der letzte Stand erhalten und veraltet
+sichtbar. Der Monitor fuehrt weder Wiederaufnahme noch Modellaufrufe aus.
+
+Bereits offene Desktopfenster erkennen die neue Quelle automatisch. Fuer die
+erweiterten Detailzeilen und die neue Wiederanlaufbeschriftung ist der neue
+Desktop-Build zu starten. Bestehende Fenster werden wegen moeglicher offener
+Arbeit nicht automatisch beendet. Ein individuell gewaehlter Statusordner muss
+den neuen Snapshot enthalten; der Standardordner `Eigene AI/Shared` tut dies.
+
+Vollstaendige Betriebsnachweise, Queueidentitaeten und Rueckfallbeschreibung:
+`C:/KI Arbeitsbereich/Aenderungen-2026-10-30-Agent-Queue/UMSETZUNG.md`.
+
 ## Pruefung
 
 `Build-KI.ps1` baut das Desktop-Paket. `tests/Run-WorkQueueTests.ps1` prueft
@@ -63,3 +101,18 @@ Statuswechsel, parallele Rueckmeldungen, den Snapshot-Vertrag, Fehler/Veraltung,
 Wiederverbindung und JavaFX-Ansichten in normaler und schmaler Groesse mit
 synthetischen Dateien. Bestehende Story-, Chat- und Agententests pruefen die
 unveraenderten Aufrufe und Arbeitsablaeufe.
+
+## Zeitspalten (30. Oktober 2026)
+
+Beide Queue-Tabellen zeigen **Beginn** und **Abschluss** mit Datum, Uhrzeit und
+lokaler Zeitzone. Die Details trennen Anlage, Ausführungsbeginn, Abschluss und
+letzte Meldung. Bei Agenten stammen die Grenzen aus dem dauerhaften Ereignisjournal,
+bei n8n aus `startedAt`/`stoppedAt`. Lokale Aktivitäten merken sich den ersten
+Wechsel in Bearbeitung und den terminalen Abschluss. Für vom Agenten beobachtete
+Aufträge werden dessen Serverzeiten übernommen, nicht die Desktop-Beobachtungszeit.
+
+Ältere externe Statusdateien ohne `startedAt`/`finishedAt` bleiben lesbar und
+zeigen fehlende Belege statt geschätzter Zeiten. Bei Dolphin-Metadaten wird das
+vorhandene Ende angezeigt; der bisherige Endpoint liefert keinen gesonderten
+Ausführungsbeginn. Dort wird die Anlage deshalb nicht als Beginn umbenannt.
+Dies ändert die inhaltliche Speicherung oder die Sichtbarkeit der Quellen nicht.

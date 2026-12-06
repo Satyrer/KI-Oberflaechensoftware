@@ -1,6 +1,6 @@
 # Programmieragent in der Java-Oberfläche
 
-Stand: 25. Oktober 2026, I-03 mit Qualitätsanzeige, Stufendiagnose, Aufgabenwarteliste und 15 normalen Aktionen mit getrennten UML-Budgets. Der I-04-Pilotharness bleibt separat.
+Stand: 30. Oktober 2026, I-03 mit Qualitätsanzeige, Stufendiagnose, Aufgabenwarteliste und 1 bis 100 normalen Aktionen je Auftrag mit getrennten UML-Budgets. Standard bleiben 15. Der I-04-Pilotharness bleibt separat.
 
 Der Tab **Programmieragent** verbindet die Oberfläche mit dem vorhandenen
 Agentendienst. Aufträge werden auf dem Server ausgeführt. Das Öffnen der
@@ -15,7 +15,11 @@ Anwendung oder des Tabs startet keinen Agentenauftrag.
    Programmieraufgaben. Eine nicht verfügbare ausdrückliche Wahl wird nicht
    still durch ein anderes Modell ersetzt.
 3. Budget bei Bedarf ändern. Standard sind **1.800 Sekunden Agentenzeit**,
-   **15 normale Modellversuche** und **zwei Reparaturrunden**. Neue Aufträge
+   **15 normale Modellversuche** und **zwei Reparaturrunden**. Unter
+   **Normale Modellversuche** sind je Auftrag **1 bis 100** wählbar. Das Limit
+   gilt gemeinsam über Erstlauf und Reparaturen; es wird je Runde nicht erneuert.
+   Der gewählte Wert wird auch beim Einreihen fest am einzelnen Auftrag gespeichert.
+   Neue Aufträge
    erhalten zusätzlich höchstens **drei UML-Versuche je gefordertem Diagramm**,
    maximal vier Diagramme. Erst die validierte Zuordnung eines Modellaufrufs
    zu einem solchen Diagramm belastet dessen UML-Budget; ungültige Antworten
@@ -23,6 +27,9 @@ Anwendung oder des Tabs startet keinen Agentenauftrag.
    Pflichtdiagramme stehen bis zu vier dynamisch gebundene Diagramm-IDs mit
    jeweils drei Versuchen bereit. Deren Zähler erscheinen nach der ersten
    validierten Zuordnung; UML ausgeschaltet lässt nur das normale Budget zu.
+   Beispiel: 100 normale Versuche und zwei Pflichtdiagramme ergeben höchstens
+   106 Modellaufrufe, davon bis zu sechs gesonderte UML-Versuche. Bereits
+   gespeicherte Aufträge behalten ihr ursprüngliches Budget.
    Das gemeinsame Zeitbudget
    umfasst die verbrauchte Zeit der Agentenaufrufe und ihrer Verarbeitung
    einschließlich Reparaturen. Manuelle Wartezeit auf Tests und Prüfung zählt
@@ -230,3 +237,47 @@ Prüfklick, nimmt keine Dateien ins Originalprojekt auf und startet niemals
 automatisch beim Kompilieren. Ein eigener privater Projektzugang wird nur
 für diesen Operator-Test aus einer Datei gelesen; die normale Anwendung
 ändert ihre Tokenbehandlung nicht.
+
+## Beginn und Abschluss je Auftrag (30. Oktober 2026)
+
+Unter **Status** erscheinen **Angelegt**, **Beginn** und **Abschluss** automatisch
+mit Datum, Uhrzeit und Zeitzone. In der gemeinsamen **Queue** gibt es zusätzlich
+die Spalten **Beginn** und **Abschluss**; die Auswahl zeigt sie nochmals im Detail.
+Beendete Aufträge sind über **Verlauf anzeigen** erreichbar.
+
+Beginn bezeichnet die erste tatsächliche Bearbeitung, nicht das Einreihen.
+Abschluss bezeichnet das Ende der automatischen Bearbeitung, auch bei Fehler,
+Abbruch oder erschöpftem Budget. Bei **Prüfung offen** ist die Bearbeitung beendet,
+die fachliche Freigabe steht aber noch aus. Wiederaufnahme behält den ersten Beginn.
+Noch wartende Aufträge zeigen „noch nicht gestartet“, offene Enden „noch offen“.
+Fehlen historische Zeitbelege, bleibt dies ausdrücklich erkennbar. Eine letzte
+Statusmeldung wird nicht als Abschluss ausgegeben.
+
+Die Obergrenze beträgt jetzt **100 normale Modellversuche**; Standard bleiben 15.
+Die vorhandenen 25er-Aufträge behalten ihre Werte. Die aktualisierte Anwendung
+aus dem aktiven Projekt starten; eine bereits laufende ältere Oberfläche müsste
+dafür neu geöffnet werden. Der Serverauftrag läuft unabhängig vom Desktop weiter.
+
+## Entwicklungsaufträge und Lieferungen (10. November 2026)
+
+Verbinde dich mit dem freigegebenen Projekt. Unter **Auftrag → Entwicklungsmodus und Anforderungen** erscheinen die vom Dienst gemeldeten Entwicklungsmodi. **Standardauftrag** verwendet den bisherigen Ablauf. Mit **A** erweiterst du ein bestehendes Projekt. Mit **B** erzeugst du ein Modul, mit **C** eine eigenständige Anwendung. Für B und C muss der Betreiber einen externen Entwicklungsordner zuordnen. Bei C kannst du zwischen einer JSON-Kommandozeilenanwendung und der lokalen Webanwendung mit SQLite wählen.
+
+Trage jede verbindliche Anforderung in eine eigene Zeile ein. Ergänze technische Entscheidungen und offene Fragen. **Anforderungen prüfen** ruft die Vorschau des Dienstes auf. Kläre offene Fragen vor der Einreichung und übertrage die Antwort in die Anforderungen. Für B und C vergib zusätzlich eine Projektkennung und JSON-Beispiele wie `[{"requirement":1,"input":3,"expected":6}]`. Jede Anforderung erhält mindestens einen Fall. Mit **Verbesserungsvorschläge laden** kannst du einen früheren Auftrag referenzieren. Start und Warteliste verwenden dieselbe Eingabe.
+
+Nach **Prüfstand laden** öffnest du unter **Prüfung → Abnahmebericht** die Anforderungen, Testergebnisse und Entscheidungen. **Lieferung speichern** speichert für A den Bericht als JSON, für B und C ein auf Prüfsumme und Review geprüftes ZIP. Im Bereich **Übernahme** bestätigst du jedes angezeigte Kriterium einzeln und gibst den gebundenen Prüfstand mit dem Operatorzugang frei.
+
+### Einen Prüfbefund zur Korrektur geben
+
+Öffne den Ausgangsauftrag und lade seinen Prüfstand. Bei einem dafür geeigneten offenen Review erscheint unter **Prüfung** die Schaltfläche **Prüfbericht laden und Korrektur anfordern …**. Wähle die JSON-Quittung des unabhängigen Runners. Die Oberfläche prüft den Dateihash und zeigt die Namen der fehlgeschlagenen Fälle. Beschreibe die betroffene Eingabe, das beobachtete Ergebnis und die Erwartung. Gib dann den Operatorzugang des Projekts ein und wähle **In die Projektqueue stellen**.
+
+Die zurückgegebene Auftrags-ID steht bereits im Feld **Vorhandenen Auftrag öffnen**. Klicke auf **Öffnen**, um den Folgeauftrag zu laden. Beim erneuten Laden des Ausgangsreviews stehen seine Korrekturaufträge auch unter den Dateiänderungen. Den unabhängigen Nachtest kannst du anhand der Prüfsumme mit dem neuen Kandidaten abgleichen. Diese Funktion benötigt Agent 0.1.3 und die passende Workflowrevision 0.1.1.
+
+Mit **Entwurf aus Aufgabenbeschreibung** erstellt das gewählte Modell aus dem Aufgabentext einen Vorschlag mit bis zu 120 Sekunden Modellzeit. Im Standardmodus kann das Modell den Entwicklungsmodus vorschlagen. Nach der Planung siehst du Kriterien, Textbelege und offene Fragen. Mit **Entwurf ins Formular übernehmen** bearbeitest du die vorgeschlagenen Werte. Bei Rückfragen ergänze den Aufgabentext und fordere einen neuen Entwurf an. **Auftrag starten** oder **Zur Warteliste hinzufügen** reicht die bearbeitete Fassung ein.
+
+Unter **Dokumentfreigaben** erscheint bei eingerichteter Projektsuche ein Suchfeld. Der Dienst prüft jeden Treffer mit dem Projektzugang erneut gegen die aktuelle Freigabe. Wähle die Fundstelle anhand von Dokument, Seite, Ansicht und Revision. **Ausgewählte Freigabe übernehmen** trägt Kontext-ID, Revision und Prüfsumme in das vorhandene Referenzfeld ein. Beim Projektwechsel wird die Auswahl geleert. Neue externe Projekte in B und C verwenden ihre eigenen Abnahmebeispiele.
+
+## Geprüfte Teilschritte für OMP-Vollaufträge (2. November 2026)
+
+Nach dem Verbinden zeigt die Auftragsansicht beim passenden OMP-Projekt den Schalter **In geprüfte Teilschritte zerlegen**. Er ist beim Anlegen eines neuen Auftrags ausgeschaltet. Zum Verwenden vor dem Einzelstart oder Einreihen aktivieren. Voraussetzung sind das Qualitätsprofil `omp01-v1` und die vom Server für dieses Projekt gemeldete Fähigkeit `workPlanProfile=omp-code-by-file-v1`.
+
+Bei einem solchen Auftrag zeigen **Status** und **Prüfung** zu jedem Schritt Kennung, Art, Voraussetzungen, Zustand und die gegebenenfalls bereits zugeteilte Anfrage-ID. Endet die Bearbeitung mit einem strukturierten Stopgrund, stehen dort auch Grund, Quelle und erreichte Grenzen. Diese Angaben lassen sich mit den Serverbelegen abgleichen. Die fachliche Freigabe erfolgt weiterhin unter **Prüfung**.
