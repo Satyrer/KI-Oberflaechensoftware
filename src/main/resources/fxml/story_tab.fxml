@@ -34,6 +34,7 @@
                 <FlowPane hgap="6" vgap="6">
                     <Button fx:id="saveSourceButton" text="Datei speichern" minWidth="-Infinity"/>
                     <Button fx:id="discardSourceButton" text="Entwurf verwerfen" minWidth="-Infinity"/>
+                    <Button fx:id="storyAnalysisButton" text="Storyagent · Analyse und Fortsetzung …" wrapText="true"/>
                 </FlowPane>
             </VBox>
         </ScrollPane>

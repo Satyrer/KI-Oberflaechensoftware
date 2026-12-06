@@ -14,7 +14,7 @@ public final class ActivityRegistry {
         @Override public String toString() { return label; }
     }
     public record Entry(String id, String area, String title, State state, String phase,
-                        Instant created, Instant updated, Instant finished) {}
+                        Instant created, Instant updated, Instant finished, Instant started) {}
 
     private static final ActivityRegistry SHARED = new ActivityRegistry();
     private final Map<String, Entry> entries = new LinkedHashMap<>();
@@ -35,14 +35,23 @@ public final class ActivityRegistry {
         Entry previous = entries.get(id);
         if(previous==null)JobNumbers.forId("local:"+id);
         Instant created = previous == null ? now : previous.created();
+        Instant started = previous == null ? null : previous.started();
+        if (started == null && state == State.RUNNING) started = now;
         Instant finished = state.terminal() ? previous != null && previous.state() == state
                 ? previous.finished() : now : null;
-        entries.put(id, new Entry(id, area, title, state, phase, created, now, finished));
+        entries.put(id, new Entry(id, area, title, state, phase, created, now, finished, started));
         long completed = entries.values().stream().filter(e -> e.state().terminal()).count();
         var iterator = entries.values().iterator();
         while (completed > 200 && iterator.hasNext()) {
             if (iterator.next().state().terminal()) { iterator.remove(); completed--; }
         }
+    }
+    public synchronized void observe(String id, String area, String title, State state, String phase,
+                                     Instant created, Instant started, Instant finished) {
+        update(id, area, title, state, phase);
+        Entry entry=entries.get(id);
+        entries.put(id,new Entry(id,area,title,state,phase,created == null ? entry.created() : created,
+                entry.updated(),finished,started));
     }
     public synchronized List<Entry> snapshot() {
         return entries.values().stream().sorted(Comparator.comparing(Entry::state)

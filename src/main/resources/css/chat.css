@@ -447,3 +447,7 @@
 .work-queue .text-area { -fx-prompt-text-fill: #94a3b8; }
 .work-queue .button, .queue-footer .button { -fx-background-color: #35465c; -fx-text-fill: #f1f5f9; -fx-background-radius: 6px; -fx-padding: 7px 12px; }
 .work-queue .button:hover, .queue-footer .button:hover { -fx-background-color: #48617f; }
+.work-queue .titled-pane { -fx-text-fill: #e5e7eb; }
+.work-queue .titled-pane > .title { -fx-background-color: #263041; }
+.work-queue .titled-pane > .title .arrow { -fx-background-color: #cbd5e1; }
+.work-queue .titled-pane > .content { -fx-background-color: #171b26; -fx-border-color: #334155; -fx-padding: 10px; }

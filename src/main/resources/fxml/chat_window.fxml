@@ -9,6 +9,7 @@
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextArea?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -54,10 +55,22 @@
                             </ScrollPane>
                         </center>
                         <bottom>
-                            <HBox styleClass="composer">
-                                <TextArea fx:id="inputArea" promptText="Nachricht eingeben" wrapText="true" onKeyPressed="#handleInputKeyPressed" HBox.hgrow="ALWAYS"/>
-                                <Button fx:id="sendButton" text="Senden" styleClass="send-button" onAction="#sendMessage"/>
-                            </HBox>
+                            <VBox spacing="4">
+                                <TitledPane fx:id="chatReferences" text="Bild oder Textreferenz" expanded="false" animated="false">
+                                    <VBox spacing="4">
+                                        <HBox spacing="6" alignment="CENTER_LEFT">
+                                            <Button text="Bild wählen …" onAction="#chooseChatImage"/>
+                                            <TextField fx:id="chatImagePath" promptText="Lokaler Bildpfad" HBox.hgrow="ALWAYS"/>
+                                            <Button fx:id="clearChatImageButton" text="Entfernen" onAction="#clearChatImage"/>
+                                        </HBox>
+                                        <TextArea fx:id="chatReferenceText" promptText="Begleittext oder Quellenangabe" wrapText="true" prefRowCount="2"/>
+                                    </VBox>
+                                </TitledPane>
+                                <HBox styleClass="composer">
+                                    <TextArea fx:id="inputArea" promptText="Nachricht eingeben" wrapText="true" onKeyPressed="#handleInputKeyPressed" HBox.hgrow="ALWAYS"/>
+                                    <Button fx:id="sendButton" text="Senden" styleClass="send-button" onAction="#sendMessage"/>
+                                </HBox>
+                            </VBox>
                         </bottom>
                     </BorderPane>
                     <VBox styleClass="remote-admin-pane">
@@ -75,20 +88,40 @@
                     </VBox>
                 </SplitPane>
             </Tab>
-            <Tab text="Story bauen">
-                <fx:include fx:id="storyTab" source="story_tab.fxml"/>
+            <Tab fx:id="agentsTab" text="Agenten">
+                <TabPane fx:id="agentTabs" tabClosingPolicy="UNAVAILABLE">
+                    <Tab fx:id="agentCenterTab" text="Auftragszentrale"/>
+                    <Tab text="Programmieragent">
+                        <fx:include fx:id="agentTab" source="agent_tab.fxml"/>
+                    </Tab>
+                    <Tab text="Story bauen">
+                        <fx:include fx:id="storyTab" source="story_tab.fxml"/>
+                    </Tab>
+                </TabPane>
             </Tab>
-            <Tab text="Video zu Sound">
-                <fx:include source="media_convert_tab.fxml"/>
+            <Tab text="Medien">
+                <TabPane tabClosingPolicy="UNAVAILABLE">
+                    <Tab text="Video zu Sound">
+                        <fx:include source="media_convert_tab.fxml"/>
+                    </Tab>
+                    <Tab text="Sound zu TXT">
+                        <fx:include source="transcription_tab.fxml"/>
+                    </Tab>
+                    <Tab text="Bildkatalog">
+                        <fx:include source="image_catalog_tab.fxml"/>
+                    </Tab>
+                </TabPane>
             </Tab>
-            <Tab text="Sound zu TXT">
-                <fx:include source="transcription_tab.fxml"/>
-            </Tab>
-            <Tab text="Programmieragent">
-                <fx:include fx:id="agentTab" source="agent_tab.fxml"/>
-            </Tab>
-            <Tab fx:id="workQueueTab" text="Queue">
-                <fx:include fx:id="workQueue" source="work_queue.fxml"/>
+            <Tab fx:id="systemTab" text="System">
+                <TabPane fx:id="systemTabs" tabClosingPolicy="UNAVAILABLE">
+                    <Tab fx:id="agentRoomTab" text="Agentenraum"/>
+                    <Tab fx:id="workQueueTab" text="Queue">
+                        <fx:include fx:id="workQueue" source="work_queue.fxml"/>
+                    </Tab>
+                    <Tab text="Module">
+                        <fx:include fx:id="moduleRegistry" source="module_registry.fxml"/>
+                    </Tab>
+                </TabPane>
             </Tab>
         </TabPane>
     </center>

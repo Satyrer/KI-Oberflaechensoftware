@@ -20,9 +20,13 @@
                     <Label text="Freigegebenes Projekt" styleClass="agent-section"/>
                     <ComboBox fx:id="agentProjectCombo" maxWidth="Infinity" promptText="Projekte nach dem Verbinden laden"/>
                     <Label fx:id="qualityProfileHint" text="Das Aufgabenprüfprofil erscheint nach der Projektauswahl." wrapText="true" styleClass="agent-help"/>
+                    <CheckBox fx:id="useOmpSteps" text="In geprüfte Teilschritte zerlegen" visible="false" managed="false">
+                        <tooltip><Tooltip text="Für den OMP-Vollauftrag einen dateibezogenen Arbeitsplan verwenden. Die einzelnen Ergebnisse erscheinen im Status."/></tooltip>
+                    </CheckBox>
                     <VBox fx:id="requestForm" spacing="10">
                         <Label text="Aufgabe" styleClass="agent-section"/>
                         <TextArea fx:id="taskText" promptText="Was soll der Agent im ausgewählten Projekt bearbeiten?" wrapText="true" prefRowCount="5"/>
+                        <fx:include fx:id="development" source="development_form.fxml"/>
                         <Label text="Modell für Programmierung"/>
                         <HBox spacing="8">
                             <ComboBox fx:id="agentModel" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
@@ -39,6 +43,14 @@
                             <VBox spacing="6">
                                 <Label text="Nur bereits geprüfte Freigaben verwenden. Je Zeile: Kontext-ID, Revision und SHA-256, getrennt durch Leerzeichen." wrapText="true" styleClass="agent-help"/>
                                 <TextArea fx:id="documentReferences" promptText="Kontext-ID Revision SHA-256" prefRowCount="3" wrapText="true"/>
+                                <VBox fx:id="documentSearchForm" spacing="6" visible="false" managed="false">
+                                    <HBox spacing="6">
+                                        <TextField fx:id="documentQuery" promptText="Freigegebene Dokumente im Projekt suchen" HBox.hgrow="ALWAYS"/>
+                                        <Button fx:id="searchDocumentsButton" text="Suchen" onAction="#searchDocuments"/>
+                                    </HBox>
+                                    <ComboBox fx:id="documentHits" promptText="Fundstelle auswählen" maxWidth="Infinity"/>
+                                    <Button fx:id="useDocumentButton" text="Ausgewählte Freigabe übernehmen" onAction="#useDocument"/>
+                                </VBox>
                             </VBox>
                         </TitledPane>
                         <TitledPane text="UML-Diagramme" expanded="true" animated="false">
@@ -69,7 +81,9 @@
                     </HBox>
                     <Label text="Aktuelle Auftrags-ID" styleClass="agent-section"/>
                     <TextField fx:id="displayedJobId" editable="false" promptText="Noch kein Auftrag"/>
+                    <Label fx:id="jobTimesLabel" text="Beginn und Abschluss erscheinen nach dem Laden eines Auftrags." wrapText="true"/>
                     <Label fx:id="budgetLabel" text="Budgetdaten erscheinen nach dem Start." wrapText="true"/>
+                    <TextArea fx:id="workPlanDetails" editable="false" wrapText="true" prefRowCount="4" visible="false" managed="false" accessibleText="Teilschritte und Stoppgrund"/>
                     <ProgressBar fx:id="budgetProgress" progress="0" maxWidth="Infinity"/>
                     <FlowPane hgap="8" vgap="8">
                         <Button fx:id="refreshStatusButton" text="Status laden" onAction="#refreshStatus"/>
@@ -91,6 +105,8 @@
         <Tab text="Prüfung">
             <VBox spacing="8" styleClass="agent-content">
                 <Label fx:id="reviewIdentity" text="Noch kein Prüfstand geladen." wrapText="true" styleClass="agent-help"/>
+                <Button fx:id="correctionButton" text="Prüfbericht laden und Korrektur anfordern …" onAction="#requestCorrection" visible="false" managed="false"/>
+                <TextArea fx:id="reviewPlanDetails" editable="false" wrapText="true" prefRowCount="4" visible="false" managed="false" accessibleText="Teilschritte des ausgewählten Auftrags"/>
                 <TabPane fx:id="reviewSections" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
                     <Tab text="Gesamtdiff"><TextArea fx:id="diffText" editable="false" wrapText="false" styleClass="agent-code" promptText="Der vollständige Diff erscheint nach „Prüfstand laden“."/></Tab>
                     <Tab text="Tests"><TextArea fx:id="checkText" editable="false" wrapText="true"/></Tab>
@@ -107,6 +123,15 @@
                             </ScrollPane>
                         </VBox>
                     </Tab>
+                    <Tab fx:id="deliveryTab" text="Abnahmebericht" disable="true">
+                        <VBox spacing="8">
+                            <HBox spacing="8">
+                                <Button fx:id="loadDeliveryButton" text="Abnahmebericht laden" onAction="#loadDelivery"/>
+                                <Button fx:id="saveDeliveryButton" text="Lieferung speichern …" onAction="#saveDelivery"/>
+                            </HBox>
+                            <TextArea fx:id="deliveryText" editable="false" wrapText="true" VBox.vgrow="ALWAYS"/>
+                        </VBox>
+                    </Tab>
                 </TabPane>
             </VBox>
         </Tab>
@@ -117,6 +142,7 @@
                     <Label text="Die Übernahme benötigt einen gesonderten Operatorzugang. Sie gilt ausschließlich für den geladenen Prüfstand und verändert die freigegebenen Projektdateien." wrapText="true" styleClass="agent-help"/>
                     <Label fx:id="confirmationHint" text="Übernahme erst nach dem Laden und Prüfen eines aktuellen Ergebnisses." wrapText="true"/>
                     <VBox fx:id="adoptionBox" spacing="10">
+                        <VBox fx:id="criterionChecks" spacing="6"/>
                         <CheckBox fx:id="reviewedCheck" text="Ich habe Gesamtdiff, Tests und erforderliche Diagramme geprüft." wrapText="true"/>
                         <TextField fx:id="operatorName" promptText="Name der prüfenden Person"/>
                         <PasswordField fx:id="operatorToken" promptText="Operator-Zugangstoken · bleibt nur im Speicher"/>

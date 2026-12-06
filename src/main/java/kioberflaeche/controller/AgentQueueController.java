@@ -147,6 +147,8 @@ public final class AgentQueueController {
         String date = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(entry.createdAt()));
         queueDetails.setText(entry.taskPreview() + "\n\nAuftrag: " + entry.jobId() + "\nWartelisteneintrag: " + entry.entryId()
                 + "\nModellwahl: " + entry.modelSelection() + "\nHinzugefügt: " + date
+                + "\nBeginn: " + kioberflaeche.queue.JobTimes.start(entry.startedAt(),entry.jobStatus())
+                + "\nAbschluss: " + kioberflaeche.queue.JobTimes.finish(entry.finishedAt(),entry.jobStatus())
                 + "\nStatus: " + (entry.waiting() ? "wartet auf Freigabe" : entry.jobStatus()));
     }
     private void schedule() {

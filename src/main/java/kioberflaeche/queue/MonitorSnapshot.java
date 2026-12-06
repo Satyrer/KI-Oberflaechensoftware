@@ -11,7 +11,8 @@ import java.util.*;
 public record MonitorSnapshot(String sourceId, String scope, Instant generatedAt, List<Row> rows) {
     public record Row(String id, String parentId, String area, String title, String status, String phase,
                       String project, String series, String queueScope, Integer position,
-                      Long completed, Long total, String unit, Instant created, Instant updated, long failedSteps) {}
+                      Long completed, Long total, String unit, Instant created, Instant updated, long failedSteps,
+                      String model, String errorCode, Long callsSettled, Long callsTotal, Instant started, Instant finished) {}
 
     public static MonitorSnapshot read(Path path) throws IOException {
         try (var input = Files.newInputStream(path)) {
@@ -41,10 +42,16 @@ public record MonitorSnapshot(String sourceId, String scope, Instant generatedAt
             Long position = number(row.get("queuePosition"));
             if (position != null && (position < 1 || position > Integer.MAX_VALUE)) throw new IllegalArgumentException("position");
             Long failed = number(row.get("failedSteps"));
+            Long callsSettled = number(row.get("callsSettled")), callsTotal = number(row.get("callsTotal"));
+            if ((callsSettled == null) != (callsTotal == null) || callsSettled != null
+                    && (callsSettled < 0 || callsTotal < callsSettled)) throw new IllegalArgumentException("calls");
             rows.add(new Row(id, text(row, "parentId"), text(row, "area"), required(row, "title"),
                     required(row, "status"), text(row, "phase"), text(row, "project"), text(row, "series"),
                     text(row, "queueScope"), position == null ? null : position.intValue(), done, total,
-                    text(progress, "unit"), instant(row.get("createdAt")), instant(row.get("updatedAt")), failed == null ? 0 : failed));
+                    text(progress, "unit"), instant(row.get("createdAt")), instant(row.get("updatedAt")), failed == null ? 0 : failed,
+                    text(row, "model"), text(row, "errorCode"), callsSettled, callsTotal,
+                    row.get("startedAt") == null ? null : instant(row.get("startedAt")),
+                    row.get("finishedAt") == null ? null : instant(row.get("finishedAt"))));
         }
         return new MonitorSnapshot(sourceId, text(source, "scope"), generatedAt, List.copyOf(rows));
     }

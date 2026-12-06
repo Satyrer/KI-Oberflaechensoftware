@@ -10,6 +10,7 @@ import kioberflaeche.story.*;
 import kioberflaeche.ai.*;
 import kioberflaeche.ui.ModelPicker;
 import kioberflaeche.ui.EphemeralTextDialog;
+import kioberflaeche.ui.StoryAnalysisDialog;
 import kioberflaeche.util.SimpleJson;
 import kioberflaeche.queue.ActivityRegistry;
 
@@ -52,6 +53,7 @@ public class StoryPaneController {
     @FXML private CheckBox memoryOnlyCheck;
     @FXML private Label storageModeLabel;
     @FXML private Button openMemoryOnlyButton;
+    @FXML private Button storyAnalysisButton;
 
     @FXML private ComboBox<ModelCatalogClient.Option> storyModelCombo;
     @FXML private Label storyModelHint, storyModelReport;
@@ -78,6 +80,7 @@ public class StoryPaneController {
         });
         memoryOnlyCheck.selectedProperty().addListener((o,a,b)->updatePrivacyMode());
         openMemoryOnlyButton.setOnAction(e->openMemoryOnly());
+        storyAnalysisButton.setOnAction(e -> openStoryAnalysis());
         modeCombo.valueProperty().addListener((o,a,b)->updateMode());
         instructionArea.textProperty().addListener((o,a,b)->updateInstructionBudget());
         selectedSourceCheck.selectedProperty().addListener((o,a,b)->updateInstructionBudget());
@@ -308,6 +311,19 @@ public class StoryPaneController {
         EphemeralTextDialog.open(workspaceField.getScene()==null?null:workspaceField.getScene().getWindow(),EphemeralTextClient.configured());
     }
 
+    private void openStoryAnalysis() {
+        if (busy || project == null || memoryOnlyCheck.isSelected()) return;
+        try {
+            var source = editorPath == null || StoryWorkspace.automaticCopy(editorPath) ? null : StoryAgentClient.Source.load(project, editorPath);
+            String selected = modelPicker.selection();
+            String model = selected.equals("auto") ? "mistral-rag" : selected;
+            StoryAnalysisDialog.open(sourceEditor.getScene() == null ? null : sourceEditor.getScene().getWindow(), new StoryAgentClient(client.baseUrl()),
+                    project.getFileName().toString(), source, languageCombo.getValue(), model, instructionArea.getText());
+        } catch (IOException | RuntimeException error) {
+            status("Quellenanalyse konnte nicht geöffnet werden", error);
+        }
+    }
+
     private void updatePrivacyMode() {
         boolean memoryOnly=memoryOnlyCheck.isSelected();
         savedTaskInputs.setDisable(memoryOnly);modeCombo.setDisable(memoryOnly);
@@ -436,6 +452,7 @@ public class StoryPaneController {
 
     private void setBusy(boolean value) { busy=value; modelPicker.setLocked(value); projectPane.setDisable(value); taskPane.setDisable(value); reviewPane.setDisable(value); updateButtons(); }
     private void updateButtons() {
+        storyAnalysisButton.setDisable(busy || memoryOnlyCheck.isSelected() || project == null || client == null || !client.isConfigured());
         runTaskButton.setDisable(busy || (!memoryOnlyCheck.isSelected() && (project==null || client==null || !client.isConfigured())));
         openMemoryOnlyButton.setDisable(busy);
         saveSourceButton.setDisable(busy || editorPath==null); discardSourceButton.setDisable(busy || editorPath==null);

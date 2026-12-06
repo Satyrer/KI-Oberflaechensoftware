@@ -21,7 +21,8 @@ import java.util.function.Function;
 
 public final class WorkQueueController {
     public record DisplayRow(String id, long number, String area, String title, String status, String phase,
-                             String progress, double fraction, String position, String age, String details, String tone) {}
+                             String progress, double fraction, String position, String age, String details, String tone,
+                             String started, String finished) {}
     private record Source(MonitorSnapshot snapshot, boolean unavailable) {}
     @FXML private VBox queueRoot;
     @FXML private TabPane sources;
@@ -29,6 +30,11 @@ public final class WorkQueueController {
     @FXML private Label localSummary, serverSummary, serverHealth, sourceDirectoryLabel;
     @FXML private Button refreshServerButton;
     @FXML private CheckBox showFinished, showServerFinished;
+    @FXML private CheckBox archiveResults, archiveIterations;
+    @FXML private Label archiveStatus;
+    private final RunArchive archive = new RunArchive();
+    private Map<String,Object> archiveIndex = Map.of();
+    private final Map<String,String> archiveIds = new HashMap<>();
     @FXML private TextArea selectionDetails;
     private final StringProperty summary = new SimpleStringProperty("Queue wird vorbereitet");
     private final Timeline clock = new Timeline(new KeyFrame(Duration.seconds(1), event -> tick()));
@@ -42,7 +48,7 @@ public final class WorkQueueController {
     private long generation;
     private boolean reading;
     private int ticks;
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss").withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss z").withZone(ZoneId.systemDefault());
 
     public WorkQueueController() { this(EphemeralTextClient.configured()); }
     public WorkQueueController(EphemeralTextClient client) { ephemeralClient=client; }
@@ -63,6 +69,33 @@ public final class WorkQueueController {
             }
         });
         render();
+    }
+    @FXML private void archiveModeChanged() {
+        try {
+            archive.mode(!archiveResults.isSelected() ? "none" : archiveIterations.isSelected() ? "full" : "results");
+            archiveIterations.setDisable(!archiveResults.isSelected());
+            archiveStatus.setText("Ablageeinstellung gespeichert. Vorhandene Dateien bleiben erhalten.");
+        } catch (IOException e) { archiveStatus.setText("Ablageeinstellung konnte nicht gespeichert werden."); }
+    }
+    @FXML private void openArchiveRoot() { openArchive(archive.root()); }
+    @FXML private void openSelectedArchive() {
+        var row=serverTable.getSelectionModel().getSelectedItem();
+        if(row==null){archiveStatus.setText("Zuerst einen Serverauftrag auswaehlen.");return;}
+        if(row.id().startsWith("ephemeral:")){archiveStatus.setText("mem only: keine Dateiablage.");return;}
+        try { openArchive(archive.directory(archiveIndex,archiveIds.get(row.id()))); }
+        catch(IOException e){archiveStatus.setText("Noch keine Ablage vorhanden. Bei aelteren Laeufen: Ausgewaehlten Lauf ablegen.");}
+    }
+    @FXML private void includeSelectedArchive() {
+        var row=serverTable.getSelectionModel().getSelectedItem();
+        if(row==null){archiveStatus.setText("Zuerst einen Serverauftrag auswaehlen.");return;}
+        try {
+            archive.include(archiveIds.get(row.id()));
+            archiveStatus.setText(archiveResults.isSelected()?"Lauf zur Ablage vorgemerkt; wird vom Ablagedienst gelesen.":"Lauf vorgemerkt. Ergebnisse ablegen ist derzeit ausgeschaltet.");
+        } catch(IOException e){archiveStatus.setText("Lauf nicht vorgemerkt. mem only bleibt ohne Dateiablage.");}
+    }
+    private void openArchive(Path path) {
+        try { java.awt.Desktop.getDesktop().open(path.toFile()); }
+        catch(Exception e){archiveStatus.setText("Ordner konnte nicht geoeffnet werden: "+path);}
     }
     public void startMonitoring() { clock.play(); refreshServer(); }
     public ReadOnlyStringProperty summaryProperty() { return summary; }
@@ -92,6 +125,8 @@ public final class WorkQueueController {
             table.getColumns().add(progress);
             column(table, "Position", DisplayRow::position, 75);
         } else column(table, "Dauer", DisplayRow::age, 80);
+        column(table, "Beginn", DisplayRow::started, 170);
+        column(table, "Abschluss", DisplayRow::finished, 170);
         table.setPlaceholder(new Label(server ? "Noch kein Serverstand verfuegbar" : "Keine offenen Auftraege"));
         table.setRowFactory(view -> new TableRow<>() {
             @Override protected void updateItem(DisplayRow item, boolean empty) {
@@ -153,10 +188,22 @@ public final class WorkQueueController {
                 catch(Exception error) { if(error instanceof InterruptedException)Thread.currentThread().interrupt(); }
             }
             List<EphemeralTextClient.Run> loadedRuns=runs;
+            Map<String,Object> archiveConfig=null, loadedIndex=Map.of();
+            String archiveMessage;
+            try { archiveConfig=archive.settings(); loadedIndex=archive.index(); archiveMessage=archive.status(); }
+            catch(Exception e) { archiveMessage="Ablagedienst nicht erreichbar oder noch nicht eingerichtet."; }
+            var finalConfig=archiveConfig;var finalIndex=loadedIndex;var finalMessage=archiveMessage;
             Platform.runLater(() -> {
                 if (expected != generation) return;
                 snapshots.replaceAll((path, source) -> new Source(source.snapshot(), true));
                 snapshots.putAll(loaded); health = String.join("; ", errors);
+                archiveIndex=finalIndex;archiveStatus.setText(finalMessage);
+                archiveResults.setDisable(finalConfig==null);
+                if(finalConfig!=null) {
+                    archiveResults.setSelected(!"none".equals(finalConfig.get("mode")));
+                    archiveIterations.setSelected("full".equals(finalConfig.get("mode")));
+                }
+                archiveIterations.setDisable(finalConfig==null || !archiveResults.isSelected());
                 if(pollEphemeral) {
                     ephemeralUnavailable=loadedRuns==null;
                     if(loadedRuns!=null) { ephemeralRuns=loadedRuns;ephemeralKnown=true;ephemeralRead=Instant.now(); }
@@ -170,6 +217,13 @@ public final class WorkQueueController {
                 || !queueRoot.getScene().getWindow().isShowing()) return false;
         for(javafx.scene.Node node=queueRoot;node!=null;node=node.getParent()) if(!node.isVisible())return false;
         return true;
+    }
+    private static String localStatus(ActivityRegistry.State state) {
+        return switch (state) {
+            case RUNNING -> "running"; case WAITING -> "queued"; case DONE -> "completed";
+            case FAILED -> "failed"; case CANCELLED -> "cancelled"; case REVIEW -> "awaiting_review";
+            case UNKNOWN -> "unknown";
+        };
     }
     private void render() {
         var entries = ActivityRegistry.shared().snapshot();
@@ -185,15 +239,18 @@ public final class WorkQueueController {
         List<DisplayRow> localRows = entries.stream().filter(e -> showFinished.isSelected() || !e.state().terminal())
                 .map(e -> new DisplayRow(e.id(), JobNumbers.forId("local:"+e.id()), e.area(), e.title(),
                 e.state().toString(), e.phase(), "", -1, "", elapsed(e.created(), e.finished()),
-                e.title() + "\n" + e.area() + " · " + e.state() + "\n" + e.phase() + "\nBeginn: " + DATE.format(e.created())
+                e.title() + "\n" + e.area() + " · " + e.state() + "\n" + e.phase() + "\n"
+                        + JobTimes.details(e.created(), e.started(), e.finished(), localStatus(e.state()))
                         + "\nLetzte Meldung: " + DATE.format(e.updated()) + "\nID: " + e.id(),
-                tone(e.state()))).toList();
+                tone(e.state()), JobTimes.start(e.started(), localStatus(e.state())),
+                        JobTimes.finish(e.finished(), localStatus(e.state())))).toList();
         replace(localTable, localRows);
         List<DisplayRow> serverRows = new ArrayList<>();
         int staleSources = 0, activeLeaves = 0, waitingLeaves = 0, reviewLeaves = 0, failedLeaves = 0,
                 finishedLeaves = 0, recoveryLeaves = 0;
         Instant newest = null, now = Instant.now();
         Set<String> rowKeys = new HashSet<>();
+        archiveIds.clear();
         for (Source source : snapshots.values()) {
             var snapshot = source.snapshot();
             boolean hasOpenWork = snapshot.rows().stream().anyMatch(row -> !stable(row.status()));
@@ -204,6 +261,7 @@ public final class WorkQueueController {
             snapshot.rows().forEach(row -> { if (!row.parentId().isBlank()) parents.add(row.parentId()); });
             for (var row : snapshot.rows()) {
                 String key = snapshot.sourceId() + ":" + row.id();
+                archiveIds.put(key,row.parentId().isBlank()?row.id():row.parentId());
                 if (!rowKeys.add(key)) continue;
                 long number=JobNumbers.forId("server:"+key);
                 if (!stale && !parents.contains(row.id())) {
@@ -219,17 +277,27 @@ public final class WorkQueueController {
                 var state = state(row.status());
                 String progress = row.total() == null || row.completed() == null ? "" : row.completed() + "/" + row.total();
                 if (row.failedSteps() > 0) progress += " (" + row.failedSteps() + " Fehler)";
-                String detail = row.title() + "\nID: " + row.id() + "\nQuelle: " + snapshot.sourceId() + " (" + snapshot.scope() + ")"
-                        + "\nStand: " + DATE.format(snapshot.generatedAt()) + (stale ? " - NICHT AKTUELL" : "")
+                String detail = row.title() + (row.model().isBlank() ? "" : " · Modell: " + row.model())
                         + "\nStatus: " + row.status() + " · " + row.phase()
+                        + (row.callsTotal() == null ? "" : "\nModellaufrufe: " + row.callsSettled() + " abgerechnet / "
+                            + row.callsTotal() + " gestartet (kein Aufgabenfortschritt)")
+                        + (row.errorCode().isBlank() ? "" : "\nFehlerkennung: " + row.errorCode())
+                        + "\nLetzte Auftragsmeldung: " + DATE.format(row.updated())
+                        + "\nID: " + row.id() + "\nQuelle: " + snapshot.sourceId() + " (" + snapshot.scope() + ")"
+                        + "\nStand: " + DATE.format(snapshot.generatedAt()) + (stale ? " - NICHT AKTUELL" : "")
+                        + "\n" + JobTimes.details(row.created(), row.started(), row.finished(), row.status())
                         + "\nProjekt/Serie: " + row.project() + " " + row.series()
                         + (row.parentId().isBlank() ? "" : "\nUebergeordneter Auftrag: " + row.parentId())
                         + (progress.isBlank() ? "" : "\nFortschritt: " + progress + " " + row.unit() + " · Fehler: " + row.failedSteps())
                         + (row.position() == null || stable(row.status()) ? "" : "\nPosition " + row.position() + " innerhalb " + row.queueScope());
+                try { detail += "\nPruefablage: " + archive.directory(archiveIndex,archiveIds.get(key)); }
+                catch(IOException e) { detail += "\nPruefablage: noch nicht vorhanden"; }
                 serverRows.add(new DisplayRow(key, number, area(row.area()), (parents.contains(row.id()) ? "Serie: " : "") + row.title(),
-                        stale && !stable(row.status()) ? "Stand veraltet" : state.toString(), phase(row.phase()), progress,
+                        stale && !stable(row.status()) ? "Stand veraltet" : row.status().equals("recovery_required")
+                            ? "Wiederanlauf nötig" : state.toString(), phase(row.phase()), progress,
                         row.total() == null || row.completed() == null || row.total() <= 0 ? -1 : (double) row.completed() / row.total(),
-                        row.position() == null || stable(row.status()) ? "" : "#" + row.position(), "", detail, stale ? "stale" : tone(state)));
+                        row.position() == null || stable(row.status()) ? "" : "#" + row.position(), "", detail, stale ? "stale" : tone(state),
+                        JobTimes.start(row.started(), row.status()), JobTimes.finish(row.finished(), row.status())));
             }
         }
         boolean staleEphemeral=ephemeralUnavailable || ephemeralRead!=null
@@ -246,10 +314,12 @@ public final class WorkQueueController {
             }
             if(!showServerFinished.isSelected() && terminal)continue;
             String title="Auftrag "+number;
-            String details=title+"\nKontext: Dolphinlauf\nStatus: "+(staleEphemeral?"Stand veraltet":state);
+            String details=title+"\nKontext: Dolphinlauf\nStatus: "+(staleEphemeral?"Stand veraltet":state)
+                    + "\n" + JobTimes.details(run.created(), null, run.finished(), run.status())
+                    + "\nmem only: keine Dateiablage, auch keine Iterationsschritte.";
             serverRows.add(new DisplayRow("ephemeral:"+run.id(),number,"Dolphinlauf",title,
                     staleEphemeral && !terminal?"Stand veraltet":state.toString(),phase(run.status()),"",-1,"","",details,
-                    staleEphemeral?"stale":tone(state)));
+                    staleEphemeral?"stale":tone(state), JobTimes.start(null,run.status()), JobTimes.finish(run.finished(),run.status())));
         }
         replace(serverTable, serverRows);
         boolean hasServer=snapshots.size()>0 || ephemeralKnown;

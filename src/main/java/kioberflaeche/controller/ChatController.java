@@ -23,6 +23,7 @@ import javafx.scene.Scene;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import kioberflaeche.admin.N8nWebChatClient;
@@ -33,6 +34,7 @@ import kioberflaeche.ai.ModelPreferences;
 import kioberflaeche.ui.ModelPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.TitledPane;
 import kioberflaeche.ai.EphemeralTextClient;
 import kioberflaeche.ui.EphemeralTextDialog;
 import kioberflaeche.ai.N8nChatWebhookClient;
@@ -91,8 +93,13 @@ public class ChatController {
     private StoryPaneController storyTabController;
     @FXML private AgentPaneController agentTabController;
     @FXML private WorkQueueController workQueueController;
+    @FXML private ModuleRegistryController moduleRegistryController;
     @FXML private javafx.scene.control.TabPane mainTabs;
     @FXML private javafx.scene.control.Tab workQueueTab;
+    @FXML private javafx.scene.control.Tab systemTab;
+    @FXML private javafx.scene.control.TabPane systemTabs;
+    @FXML private javafx.scene.control.Tab agentCenterTab;
+    @FXML private javafx.scene.control.Tab agentRoomTab;
     @FXML private Label workQueueSummary;
     @FXML private ComboBox<ModelCatalogClient.Option> chatModelCombo;
     @FXML private ComboBox<ChatTask> chatTaskCombo;
@@ -101,6 +108,10 @@ public class ChatController {
     @FXML private CheckBox chatMemoryOnlyCheck;
     @FXML private Label chatStorageModeLabel;
     @FXML private Button openChatMemoryOnlyButton;
+    @FXML private TitledPane chatReferences;
+    @FXML private TextArea chatReferenceText;
+    @FXML private TextField chatImagePath;
+    @FXML private Button clearChatImageButton;
     private ModelPicker modelPicker;
     private boolean sending;
     public enum ChatTask {
@@ -125,6 +136,10 @@ public class ChatController {
 
     @FXML
     private void initialize() {
+        boolean allowsReferences = aiClient instanceof N8nChatWebhookClient;
+        chatReferences.setVisible(allowsReferences);
+        chatReferences.setManaged(allowsReferences);
+        clearChatImageButton.disableProperty().bind(chatImagePath.textProperty().isEmpty());
         chatTaskCombo.getItems().setAll(ChatTask.values()); chatTaskCombo.setValue(ChatTask.AUTO);
         modelPicker=new ModelPicker(chatModelCombo,chatModelHint,refreshChatModelsButton,()->chatTaskCombo.getValue().id);
         chatModelCombo.valueProperty().addListener((o,a,b)-> {
@@ -161,6 +176,7 @@ public class ChatController {
         });
         chatListView.getSelectionModel().selectedItemProperty().addListener((observable, oldSession, newSession) -> {
             if (newSession != null) {
+                if (activeSession != newSession) clearChatReferences();
                 activeSession = newSession;
                 renderMessages();
             }
@@ -188,6 +204,10 @@ public class ChatController {
         agentTabController.configure(schreibAiClient.baseUrl());
         workQueueSummary.textProperty().bind(workQueueController.summaryProperty());
         workQueueController.startMonitoring();
+        moduleRegistryController.setOpenQueue(this::showWorkQueue);
+        kioberflaeche.system.OperatorSettings operator = kioberflaeche.system.OperatorSettings.load();
+        agentCenterTab.setContent(new kioberflaeche.ui.AgentCenterView(schreibAiClient.baseUrl(), operator).node());
+        agentRoomTab.setContent(new kioberflaeche.ui.AgentRoomView(operator).node());
 
         updateMainChatStatus();
 
@@ -195,7 +215,10 @@ public class ChatController {
     }
 
     @FXML
-    private void showWorkQueue() { mainTabs.getSelectionModel().select(workQueueTab); }
+    private void showWorkQueue() {
+        mainTabs.getSelectionModel().select(systemTab);
+        systemTabs.getSelectionModel().select(workQueueTab);
+    }
 
     @FXML
     private void startNewChat() {
@@ -205,6 +228,25 @@ public class ChatController {
         activeSession = session;
         renderMessages();
         saveSession(session);
+    }
+
+    @FXML
+    private void chooseChatImage() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Bild für diese Nachricht auswählen");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG und JPEG", "*.png", "*.jpg", "*.jpeg"));
+        File selected = chooser.showOpenDialog(ownerWindow());
+        if (selected != null) chatImagePath.setText(selected.getAbsolutePath());
+    }
+
+    @FXML
+    private void clearChatImage() {
+        chatImagePath.clear();
+    }
+
+    private void clearChatReferences() {
+        clearChatImage();
+        chatReferenceText.clear();
     }
 
     @FXML
@@ -221,18 +263,39 @@ public class ChatController {
         if (userText.isBlank()) {
             return;
         }
+        String reference = chatReferenceText.getText().strip();
+        Path image;
+        try {
+            image = chatImagePath.getText().isBlank() ? null : Path.of(chatImagePath.getText().strip());
+        } catch (java.nio.file.InvalidPathException invalid) {
+            statusLabel.setText("Der angegebene Bildpfad ist ungültig.");
+            return;
+        }
+        if (reference.codePointCount(0, reference.length()) > 12000) {
+            statusLabel.setText("Der Begleittext darf höchstens 12.000 Zeichen enthalten.");
+            return;
+        }
 
         ChatSession targetSession = activeSession;
         List<ChatMessage> historyBeforeAnswer = AiClient.recentHistory(targetSession.messages());
         inputArea.clear();
         targetSession.add(ChatMessage.Sender.USER, userText);
+        if (image != null || !reference.isEmpty()) {
+            String attachments = image == null ? "" : "Bilddatei: " + image.getFileName();
+            if (!reference.isEmpty()) attachments += (attachments.isEmpty() ? "" : "\n") + "Begleittext: " + reference;
+            targetSession.add(ChatMessage.Sender.SYSTEM, attachments);
+        }
         chatListView.refresh();
         renderMessages();
         saveSession(targetSession);
         setSendingState(true);
 
         var activity = ActivityRegistry.shared().start("Chat", targetSession.title(), "KI-Antwort ausstehend");
-        aiClient.askWithModel(targetSession.id(), historyBeforeAnswer, userText, selection,chatTaskCombo.getValue().id)
+        String task = chatTaskCombo.getValue().id;
+        var request = aiClient instanceof N8nChatWebhookClient n8n
+                ? n8n.askWithReferences(targetSession.id(), historyBeforeAnswer, userText, selection, task, image, reference)
+                : aiClient.askWithModel(targetSession.id(), historyBeforeAnswer, userText, selection, task);
+        request
                 .thenAccept(answer -> Platform.runLater(() -> {
                     activity.done("Antwort empfangen");
                     if (!sessions.contains(targetSession)) {
@@ -243,6 +306,7 @@ public class ChatController {
                     saveSession(targetSession);
                     chatListView.refresh();
                     if (targetSession == activeSession) {
+                        clearChatReferences();
                         renderMessages();
                     }
                     setSendingState(false);
@@ -555,6 +619,7 @@ public class ChatController {
 
     private void updatePrivacyMode() {
         boolean memoryOnly=chatMemoryOnlyCheck.isSelected();
+        chatReferences.setDisable(sending || memoryOnly);
         inputArea.setDisable(sending || memoryOnly);chatTaskCombo.setDisable(sending || memoryOnly);
         openChatMemoryOnlyButton.setDisable(sending);
         sendButton.setText(sending?"Warte...":memoryOnly?"Leere Anzeige oeffnen":"Senden (mit Speicherung)");

@@ -28,6 +28,20 @@
                     <Button text="Statusordner waehlen" onAction="#chooseDirectory"/>
                 </FlowPane>
                 <Label fx:id="serverHealth" wrapText="true" minHeight="-Infinity" minWidth="0" maxWidth="Infinity"/>
+                <TitledPane fx:id="archiveOptions" text="Laufablage: Ausgabeordner und Einstellungen" expanded="false" animated="false">
+                  <VBox spacing="8">
+                  <FlowPane hgap="10" vgap="8">
+                    <CheckBox fx:id="archiveResults" text="Ergebnisse ablegen" onAction="#archiveModeChanged"/>
+                    <CheckBox fx:id="archiveIterations" text="Iterationsschritte ablegen" onAction="#archiveModeChanged">
+                        <tooltip><Tooltip text="Zusaetzliche Pruefkopien einzelner Aufrufe. Interne Wiederaufnahmedaten bleiben erhalten. mem only wird nie abgelegt."/></tooltip>
+                    </CheckBox>
+                    <Button text="Ausgabeordner" onAction="#openArchiveRoot"/>
+                    <Button text="Ablage des Auftrags" onAction="#openSelectedArchive"/>
+                    <Button text="Ausgewaehlten Lauf ablegen" onAction="#includeSelectedArchive"/>
+                  </FlowPane>
+                  <Label fx:id="archiveStatus" text="Ablagestatus wird gelesen" wrapText="true" minHeight="-Infinity" minWidth="0" maxWidth="Infinity"/>
+                  </VBox>
+                </TitledPane>
                 <TableView fx:id="serverTable" VBox.vgrow="ALWAYS"/>
                 <Label fx:id="sourceDirectoryLabel" styleClass="remote-section-title" wrapText="true" minHeight="-Infinity" minWidth="0" maxWidth="Infinity"/>
             </VBox>
